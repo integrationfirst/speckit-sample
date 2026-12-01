@@ -1,0 +1,11 @@
+{
+  "workflow": "companion",
+  "specName": "001-init-react-ts-tailwind",
+  "branch": "001-init-react-ts-tailwind",
+  "selectedAt": "2026-11-28T05:53:45.906Z",
+  "currentStep": "implement",
+  "status": "completed",
+  "history": [],
+  "telemetryInstanceId": "b9e2f443-4cd0-4838-a372-7933a942a88e",
+  "assistant": "claude"
+}
