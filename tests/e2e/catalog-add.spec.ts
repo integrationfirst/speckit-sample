@@ -28,6 +28,11 @@ test("US2-AS1 adds a book with the keyboard; it is sorted and survives a reload"
   await page.keyboard.type("Eric Evans");
   await page.keyboard.press("Tab");
   await page.keyboard.type("978-0-321-12521-7");
+  // Story #16 put "Look up on Open Library" between ISBN and year in the tab order.
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Look up on Open Library" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.type("2003");
   await page.keyboard.press("Tab");

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import cleanCode from "../../../tests/fixtures/open-library/clean-code.json";
 import { STORAGE_KEY } from "../../catalog/storage";
 import { MESSAGES } from "../../catalog/validation";
 import { CatalogPage } from "./CatalogPage";
@@ -112,6 +113,49 @@ describe("CatalogPage: add", () => {
     );
     expect(listedTitles()).toHaveLength(6);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("story #16 AS2 saving after an Open Library lookup adds the book like a hand-typed add", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, books: [] }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(cleanCode), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    render(<CatalogPage />);
+    openAddForm();
+    fill({ ISBN: "9780132350884" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Look up on Open Library" }));
+    expect(
+      await screen.findByText("Details filled in from Open Library"),
+    ).toBeInTheDocument();
+    expect(listedTitles()).not.toContain("Clean Code");
+    expect(storedTitles()).toEqual([]);
+    fill({ Copies: "3" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(listedTitles()).toEqual(["Clean Code"]);
+    const row = within(screen.getByRole("listitem"));
+    expect(row.getByText("Robert C. Martin")).toBeInTheDocument();
+    expect(row.getByText("9780132350884")).toBeInTheDocument();
+    expect(row.getByText("2008")).toBeInTheDocument();
+    expect(row.getByText("3")).toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
+      books: Record<string, unknown>[];
+    };
+    expect(stored.books).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        title: "Clean Code",
+        author: "Robert C. Martin",
+        isbn: "9780132350884",
+        year: 2008,
+        copies: 3,
+      },
+    ]);
+    expect(screen.getByText("Added “Clean Code”.")).toBeInTheDocument();
   });
 
   it("US2-AS8 cancel discards input and returns focus to Add book", () => {

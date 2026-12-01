@@ -1,0 +1,22 @@
+{
+  "ISBN:9780132350884": {
+    "url": "https://openlibrary.org/books/OL22853304M/Clean_code",
+    "key": "/books/OL22853304M",
+    "title": "Clean Code",
+    "subtitle": "a handbook of agile software craftsmanship",
+    "authors": [
+      {
+        "url": "https://openlibrary.org/authors/OL216228A/Robert_C._Martin",
+        "name": "Robert C. Martin"
+      }
+    ],
+    "number_of_pages": 431,
+    "identifiers": {
+      "isbn_10": ["0132350882"],
+      "isbn_13": ["9780132350884"]
+    },
+    "publishers": [{ "name": "Prentice Hall" }],
+    "publish_places": [{ "name": "Upper Saddle River, NJ" }],
+    "publish_date": "2008"
+  }
+}
