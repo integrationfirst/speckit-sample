@@ -3,7 +3,7 @@
   "specName": "Library Management — Book Catalog",
   "branch": "main",
   "currentStep": "implement",
-  "status": "implemented",
+  "status": "completed",
   "history": [
     {
       "step": "specify",
@@ -599,5 +599,57 @@
     }
   ],
   "telemetryInstanceId": "bbdf999b-cbe8-4942-8204-5fc4b0cee31c",
-  "currentTask": "T067"
+  "currentTask": null,
+  "verified": [
+    {
+      "what": "typecheck",
+      "command": "npm run typecheck",
+      "source": "derived",
+      "exitCode": 0,
+      "durationSeconds": 3.6,
+      "result": "> speckit-sample@0.0.0 typecheck · > tsc --noEmit",
+      "commit": "63a6ade",
+      "tree": "43dbb1cd3ed915483796dc72dbeb41bdcd490526"
+    },
+    {
+      "what": "lint",
+      "command": "npm run lint",
+      "source": "derived",
+      "exitCode": 0,
+      "durationSeconds": 22.9,
+      "result": "> speckit-sample@0.0.0 lint · > eslint . --max-warnings 0",
+      "commit": "63a6ade",
+      "tree": "43dbb1cd3ed915483796dc72dbeb41bdcd490526"
+    },
+    {
+      "what": "unit tests (142, all 26 acceptance scenarios)",
+      "command": "npm run test:unit",
+      "source": "derived",
+      "exitCode": 0,
+      "durationSeconds": 32.8,
+      "result": "      Tests  142 passed (142) ·    Start at  17:10:52 ·    Duration  29.75s (environment 79%, setup 18%, tests 2%, transform 1%)",
+      "commit": "63a6ade",
+      "tree": "43dbb1cd3ed915483796dc72dbeb41bdcd490526"
+    },
+    {
+      "what": "e2e + axe WCAG 2.1 AA scans",
+      "command": "npm run test:e2e",
+      "source": "derived",
+      "exitCode": 0,
+      "durationSeconds": 25.1,
+      "result": "  ✓  27 [chromium] › tests/e2e/catalog-add.spec.ts:91:1 › the add form fits a 320px screen without horizontal scrolling (199ms) ·   ✓  23 [chromium] › tests/e2e/catalog-remove.spec.ts:75:1 › the page behind an open confirmation cannot be used (1.2s) ·   27 passed (22.9s)",
+      "commit": "63a6ade",
+      "tree": "43dbb1cd3ed915483796dc72dbeb41bdcd490526"
+    },
+    {
+      "what": "production build",
+      "command": "npm run build",
+      "source": "derived",
+      "exitCode": 0,
+      "durationSeconds": 3.4,
+      "result": "dist/assets/index-UmNZ9Nuc.css   15.28 kB │ gzip:  3.91 kB · dist/assets/index-GaLYKmW7.js   231.97 kB │ gzip: 72.86 kB · ✓ built in 1.39s",
+      "commit": "63a6ade",
+      "tree": "43dbb1cd3ed915483796dc72dbeb41bdcd490526"
+    }
+  ]
 }
