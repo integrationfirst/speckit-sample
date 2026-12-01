@@ -4,7 +4,7 @@
       "Read",
       "Edit",
       "Write",
-      "Bash(.specify/scripts/bash/*:*)",
+      "Bash(.specify/scripts/bash/:*)",
       "Bash(.specify/extensions/issue-flow/bin/issue-flow.sh request:*)",
       "Bash(.specify/extensions/issue-flow/bin/issue-flow.sh set-page:*)",
       "Bash(.specify/extensions/issue-flow/bin/issue-flow.sh pull-issue:*)",
@@ -26,7 +26,14 @@
       "mcp__plugin_atlassian_atlassian__getAccessibleAtlassianResources",
       "mcp__plugin_atlassian_atlassian__discover",
       "mcp__plugin_atlassian_atlassian__executeRead",
-      "mcp__plugin_atlassian_atlassian__executeWrite"
+      "mcp__plugin_atlassian_atlassian__executeWrite",
+      "mcp__claude_ai_Atlassian__getAccessibleAtlassianResources",
+      "mcp__claude_ai_Atlassian__getConfluenceContent",
+      "mcp__claude_ai_Atlassian__createConfluenceContent",
+      "mcp__claude_ai_Atlassian__updateConfluenceContent",
+      "mcp__claude_ai_Atlassian__discover",
+      "mcp__claude_ai_Atlassian__executeRead",
+      "mcp__claude_ai_Atlassian__executeWrite"
     ],
     "deny": [
       "Edit(.specify/extensions/issue-flow/**)",
