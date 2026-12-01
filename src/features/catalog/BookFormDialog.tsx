@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { isValidIsbn } from "../../catalog/isbn";
+import type { LookupDetails } from "../../catalog/openLibrary";
 import type {
   Book,
   BookField,
@@ -6,15 +8,21 @@ import type {
   BookFormValues,
   ValidationErrors,
 } from "../../catalog/types";
+import { useIsbnLookup } from "../../catalog/useIsbnLookup";
 import {
+  MESSAGES,
   firstInvalidField,
   validateBookInput,
   validateField,
   type ValidationContext,
 } from "../../catalog/validation";
 import { buttonStyles } from "./buttonStyles";
+import { IsbnLookupButton, IsbnLookupStatus } from "./IsbnLookup";
 import { Modal } from "./Modal";
 import { TextField } from "./TextField";
+
+/** Fields an Open Library lookup replaces; ISBN and copies are never touched (FR-005, FR-006). */
+const LOOKUP_FIELDS = ["title", "author", "year"] as const satisfies readonly BookField[];
 
 interface BookFormDialogProps {
   /** The book being edited; omitted when adding. */
@@ -72,6 +80,11 @@ export function BookFormDialog({
   );
   const titleRef = useRef<HTMLInputElement>(null);
   const inputs = useRef<Partial<Record<BookField, HTMLInputElement | null>>>({});
+  const isAdd = book === undefined;
+  const lookup = useIsbnLookup();
+  const lookupButtonRef = useRef<HTMLButtonElement>(null);
+  // Read by the lookup's async callback, which may outlive the render that started it.
+  const submittedRef = useRef(false);
 
   useEffect(() => {
     if (focusRequest !== null) {
@@ -95,7 +108,50 @@ export function BookFormDialog({
         ...current,
         [field]: validateField(field, next, context()),
       }));
+    } else if (field === "isbn") {
+      // Clear an ISBN error left by a lookup attempt before the first Save.
+      setErrors((current) => {
+        const next = { ...current };
+        delete next.isbn;
+        return next;
+      });
     }
+    if (field === "isbn") {
+      lookup.cancel(); // FR-013: an answer for the old ISBN is never applied.
+    }
+  }
+
+  function applyLookup(details: LookupDetails) {
+    setValues((current) => ({ ...current, ...details }));
+    if (submittedRef.current) {
+      const ctx = context();
+      setErrors((current) => {
+        let next = current;
+        for (const field of LOOKUP_FIELDS) {
+          next = {
+            ...next,
+            [field]: validateField(field, { ...EMPTY_VALUES, ...details }, ctx),
+          };
+        }
+        return next;
+      });
+    }
+  }
+
+  /** Shared by the lookup button and Try again; always reads the current ISBN (R-06, R-07). */
+  function runLookup({ retry }: { retry: boolean }) {
+    if (!isValidIsbn(values.isbn.trim())) {
+      setErrors((current) => ({ ...current, isbn: MESSAGES.isbnInvalid }));
+      setFocusRequest({ field: "isbn" });
+      lookup.cancel();
+      return;
+    }
+    lookup.start(values.isbn, (details) => {
+      applyLookup(details);
+      if (retry) {
+        lookupButtonRef.current?.focus();
+      }
+    });
   }
 
   return (
@@ -110,6 +166,7 @@ export function BookFormDialog({
         onSubmit={(event) => {
           event.preventDefault();
           setSubmitted(true);
+          submittedRef.current = true;
           const result = validateBookInput(values, context());
           if (result.ok) {
             onSave(result.value);
@@ -122,24 +179,47 @@ export function BookFormDialog({
           }
         }}
       >
-        {FIELDS.map(({ name, label, inputMode }) => (
-          <TextField
-            key={name}
-            ref={(el) => {
-              inputs.current[name] = el;
-              if (name === "title") {
-                titleRef.current = el;
-              }
-            }}
-            label={label}
-            value={values[name]}
-            inputMode={inputMode}
-            error={errors[name]}
-            onChange={(value) => {
-              change(name, value);
-            }}
-          />
-        ))}
+        {FIELDS.map(({ name, label, inputMode }) => {
+          const withLookup = isAdd && name === "isbn";
+          return (
+            <Fragment key={name}>
+              <TextField
+                ref={(el) => {
+                  inputs.current[name] = el;
+                  if (name === "title") {
+                    titleRef.current = el;
+                  }
+                }}
+                label={label}
+                value={values[name]}
+                inputMode={inputMode}
+                error={errors[name]}
+                onChange={(value) => {
+                  change(name, value);
+                }}
+                action={
+                  withLookup ? (
+                    <IsbnLookupButton
+                      ref={lookupButtonRef}
+                      loading={lookup.status === "loading"}
+                      onLookup={() => {
+                        runLookup({ retry: false });
+                      }}
+                    />
+                  ) : undefined
+                }
+              />
+              {withLookup && (
+                <IsbnLookupStatus
+                  status={lookup.status}
+                  onRetry={() => {
+                    runLookup({ retry: true });
+                  }}
+                />
+              )}
+            </Fragment>
+          );
+        })}
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button type="button" className={buttonStyles.secondary} onClick={onCancel}>
             Cancel
