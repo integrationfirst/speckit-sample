@@ -206,7 +206,7 @@ steps:
                     type: shell
                     run: "test \"$TESTS_PASSED\" = true || { echo \"tests for story #$STORY still failing after the maximum number of test runs\" >&2; exit 1; }"
                     env:
-                      STORY: "{{ steps.next_story.output.data.story }}"
+                      STORY: "{{ steps.next_story.output.data.story | to_json }}"
                       TESTS_PASSED: "{{ steps.run_tests.output.data.passed | to_json }}"
 
                   # Published by the CLI directly (no agent): a failed request fails the run.
@@ -242,7 +242,7 @@ steps:
                 type: shell
                 run: "test \"$QA_STATUS\" = approved || { echo \"QA for story #$STORY not approved after the maximum number of rounds (status: $QA_STATUS)\" >&2; exit 1; }"
                 env:
-                  STORY: "{{ steps.next_story.output.data.story }}"
+                  STORY: "{{ steps.next_story.output.data.story | to_json }}"
                   QA_STATUS: "{{ steps.qa_wait.output.data.status }}"
 
               - id: open_pr
@@ -277,7 +277,7 @@ steps:
             type: shell
             run: "test \"$PR_STATUS\" = approved || { echo \"PR for story #$STORY not approved after the maximum number of review rounds (status: $PR_STATUS)\" >&2; exit 1; }"
             env:
-              STORY: "{{ steps.next_story.output.data.story }}"
+              STORY: "{{ steps.next_story.output.data.story | to_json }}"
               PR_STATUS: "{{ steps.pr_wait.output.data.status }}"
 
           - id: story_done
