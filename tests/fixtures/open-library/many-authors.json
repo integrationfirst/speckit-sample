@@ -1,0 +1,14 @@
+{
+  "ISBN:9780596007126": {
+    "url": "https://openlibrary.org/books/OL0000001M/Synthetic_many_authors",
+    "key": "/books/OL0000001M",
+    "title": "A Deliberately Very Long Synthetic Book Title Used Only To Check That The Add Book Dialog Wraps Long Looked-Up Values Without Any Horizontal Scrolling On A Narrow Three Hundred And Twenty Pixel Wide Screen, Including Extraordinarilylongwordswithoutanybreakopportunities",
+    "authors": [
+      { "url": "https://openlibrary.org/authors/OL0000001A", "name": "First Author" },
+      { "url": "https://openlibrary.org/authors/OL0000002A", "name": "Second Author" },
+      { "url": "https://openlibrary.org/authors/OL0000003A", "name": "Third Author" }
+    ],
+    "publishers": [{ "name": "Fixture Press" }],
+    "publish_date": "2004"
+  }
+}

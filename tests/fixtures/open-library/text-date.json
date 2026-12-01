@@ -1,0 +1,11 @@
+{
+  "ISBN:9780137081073": {
+    "url": "https://openlibrary.org/books/OL0000003M/Synthetic_text_date",
+    "key": "/books/OL0000003M",
+    "title": "A Book Dated In Words",
+    "authors": [
+      { "url": "https://openlibrary.org/authors/OL0000004A", "name": "Dated Author" }
+    ],
+    "publish_date": "July 2008"
+  }
+}

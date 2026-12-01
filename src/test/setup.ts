@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 // jsdom implements <dialog> but not showModal()/close() (research R-04).
 // This minimal polyfill toggles the `open` attribute so components can be
@@ -27,7 +27,15 @@ if (typeof dialogProto.close !== "function") {
   };
 }
 
+// No test may reach the real network (research R-10, FR-015): a test that
+// forgets to stub `fetch` fails loudly instead of calling Open Library.
+beforeEach(() => {
+  globalThis.fetch = () => Promise.reject(new Error("Unexpected network call"));
+});
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
