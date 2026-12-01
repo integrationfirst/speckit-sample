@@ -1,0 +1,53 @@
+{
+  "workflow": "speckit",
+  "specName": "Look Up a Book by ISBN on Open Library",
+  "branch": "main",
+  "currentStep": "tasks",
+  "status": "ready-to-implement",
+  "history": [
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-01T14:53:30.506Z"
+    },
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-01T14:54:59.741Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-01T14:58:23.725Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-01T15:01:54.740Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-01T15:03:47.458Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-01T15:06:17.891Z"
+    }
+  ],
+  "telemetryInstanceId": "ce049b00-bed9-4849-9d62-a52ff6b70c05",
+  "workingBranch": "003-isbn-open-library-lookup"
+}
