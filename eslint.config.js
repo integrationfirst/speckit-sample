@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["dist", "playwright-report", "test-results", "blob-report"]),
+  globalIgnores(["dist", "coverage", "playwright-report", "test-results", "blob-report"]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

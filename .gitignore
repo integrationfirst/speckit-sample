@@ -11,3 +11,10 @@ Thumbs.db
 .specify/extensions/.cache
 .specify/workflows/.cache/
 .specify/workflows/runs/
+
+# Python bytecode (spec-kit extension scripts)
+__pycache__/
+*.pyc
+
+# Test coverage
+coverage/

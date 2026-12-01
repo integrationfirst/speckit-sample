@@ -1,26 +1,25 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-
-const WELCOME_TEXT = /foundation for upcoming features/;
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalScroll,
+} from "./helpers/catalog";
 
 async function expectLandmarksVisibleWithoutHorizontalScroll(page: Page) {
   await page.goto("/");
 
   const banner = page.getByRole("banner");
   await expect(banner).toBeVisible();
-  await expect(banner).toContainText("speckit-sample");
+  await expect(banner).toContainText("Library Catalog");
 
   const main = page.getByRole("main");
   await expect(main).toBeVisible();
-  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(main.getByText(WELCOME_TEXT)).toBeVisible();
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Book catalog" }),
+  ).toBeVisible();
 
   await expect(page.getByRole("contentinfo")).toBeVisible();
 
-  const hasNoHorizontalScroll = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(hasNoHorizontalScroll).toBe(true);
+  await expectNoHorizontalScroll(page);
 }
 
 test("mobile 320px", async ({ page }) => {
@@ -36,13 +35,8 @@ test("desktop 1280px", async ({ page }) => {
 test("has no WCAG 2.1 AA violations", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page).toHaveTitle("speckit-sample");
-
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-
-  expect(results.violations).toEqual([]);
+  await expect(page).toHaveTitle("Library Catalog");
+  await expectNoA11yViolations(page);
 });
 
 test("no focus trap", async ({ page }) => {
