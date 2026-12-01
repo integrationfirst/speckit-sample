@@ -9,3 +9,5 @@ blob-report/
 Thumbs.db
 .specify/.workflow-install.lock
 .specify/extensions/.cache
+.specify/workflows/.cache/
+.specify/workflows/runs/
