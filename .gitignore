@@ -7,3 +7,5 @@ blob-report/
 .env*
 .DS_Store
 Thumbs.db
+.specify/.workflow-install.lock
+.specify/extensions/.cache
