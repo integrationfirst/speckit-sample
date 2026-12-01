@@ -106,6 +106,13 @@ def branch(args, root: Path) -> dict:
     name = m.group(1)
     current = _current_branch(root)
     default = if_cli.Context(root).config.git.default_branch
+    # A spec folder that already exists on the default branch belongs to an earlier feature:
+    # .specify/feature.json still points at it because the specify step wrote nothing.
+    on_default = subprocess.run(["git", "cat-file", "-e", f"{default}:{fdir}/spec.md"],
+                                cwd=root, capture_output=True).returncode == 0
+    if on_default and current != name:
+        raise Refusal(f"{fdir} already exists on '{default}', so the specify step did not write "
+                      "a new spec (.specify/feature.json still points at an earlier feature)")
     exists = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{name}"],
                             cwd=root, capture_output=True).returncode == 0
     if current == name:
