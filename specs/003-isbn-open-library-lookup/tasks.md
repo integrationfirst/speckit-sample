@@ -77,8 +77,8 @@ Single project at the repository root: logic in `src/catalog/`, UI in `src/featu
 
 **Purpose**: Gate and traceability. The manual check against the real Open Library is not a task, because the automated implement step cannot reach the network; it is a note for the PR reviewer in [quickstart.md](./quickstart.md) §3.
 
-- [ ] T018 Run the full quality gate from quickstart §2 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0, `package.json` and `package-lock.json` are unchanged (research R-11)
-- [ ] T019 Replace the "Unit / component" and "E2E" cells of the traceability table in `specs/003-isbn-open-library-lookup/plan.md` with the final test names from T005–T010, so every scenario AS1–AS14 points to at least one named test (FR-015, constitution Principle II)
+- [X] T018 Run the full quality gate from quickstart §2 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0, `package.json` and `package-lock.json` are unchanged (research R-11)
+- [X] T019 Replace the "Unit / component" and "E2E" cells of the traceability table in `specs/003-isbn-open-library-lookup/plan.md` with the final test names from T005–T010, so every scenario AS1–AS14 points to at least one named test (FR-015, constitution Principle II)
 
 ---
 
