@@ -36,6 +36,22 @@
       "source": ".specify/extensions/companion/workflows/speckit-companion.workflow.yml",
       "installed_at": "2026-12-01T08:30:19.032869+00:00",
       "updated_at": "2026-12-01T08:30:19.032892+00:00"
+    },
+    "speckit-story-stage": {
+      "name": "Story approval stage (no Confluence)",
+      "version": "0.1.0",
+      "description": "Post a story's spec/plan/tasks for approval as a GitHub comment on the story issue, wait for the approvers, regenerate with feedback on rejection",
+      "source": ".specify/workflows/speckit-story-stage/workflow.yml",
+      "installed_at": "2026-12-01T14:41:38.215337+00:00",
+      "updated_at": "2026-12-01T14:41:38.215470+00:00"
+    },
+    "speckit-story-to-pr": {
+      "name": "Story to pull request",
+      "version": "0.1.0",
+      "description": "One GitHub story issue (label coding-agent) \u2192 approved spec, plan and tasks \u2192 one tested, QA-approved, reviewed pull request. No Confluence, no new issues.",
+      "source": ".specify/workflows/speckit-story-to-pr/workflow.yml",
+      "installed_at": "2026-12-01T14:41:38.882788+00:00",
+      "updated_at": "2026-12-01T14:41:38.882853+00:00"
     }
   }
 }
