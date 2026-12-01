@@ -2,37 +2,29 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 
-const WELCOME_TEXT = /foundation for upcoming features/;
-
 describe("App", () => {
-  it("renders the top-level heading with the app name", () => {
+  it("US1-AS1 shows the library app name in the banner", () => {
     render(<App />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /speckit-sample/ }),
+      within(screen.getByRole("banner")).getByText("Library Catalog"),
     ).toBeInTheDocument();
   });
 
-  it("shows the app name in the banner", () => {
-    render(<App />);
-
-    expect(
-      within(screen.getByRole("banner")).getByText("speckit-sample"),
-    ).toBeInTheDocument();
-  });
-
-  it("puts exactly one level-1 heading and the welcome message in main", () => {
+  it("US1-AS1 shows the book catalog in main with exactly one level-1 heading", () => {
     render(<App />);
     const main = screen.getByRole("main");
 
-    expect(within(main).getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(within(main).getByText(WELCOME_TEXT)).toBeInTheDocument();
+    expect(
+      within(main).getByRole("heading", { level: 1, name: "Book catalog" }),
+    ).toBeInTheDocument();
+    expect(within(main).getByRole("region", { name: /^Books/ })).toBeInTheDocument();
   });
 
-  it("renders a footer (contentinfo) landmark", () => {
+  it("US1-AS1 keeps the footer", () => {
     render(<App />);
 
-    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("© Library Catalog");
   });
 
   it("has exactly one level-1 heading on the whole page", () => {

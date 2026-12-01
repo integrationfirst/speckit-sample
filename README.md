@@ -1,5 +1,24 @@
 # speckit-sample
 
+**Library Catalog**: a browser-only app in which library staff keep the book catalog. Staff can
+list every book (sorted by title), search by title or author, and add, edit or remove books. The
+add/edit form checks titles, authors, ISBN-10/ISBN-13 check digits, duplicate ISBNs, publication
+years and copy counts before saving.
+
+### Where the data lives
+
+There is no backend. The catalog is stored in this browser's `localStorage` under the key
+`library-catalog`, so it survives a reload but is not shared with other browsers or devices.
+
+- On the first visit, the app starts with six sample books.
+- If the stored data cannot be read, the app shows the sample books instead. The stored value is
+  replaced only on the next add, edit or remove.
+- To start over, clear the site data for the app's address in your browser (for example DevTools →
+  Application → Storage → **Clear site data**), or run
+  `localStorage.removeItem("library-catalog")` in the DevTools console, then reload.
+
+Feature documentation: [`specs/002-library-book-catalog/`](specs/002-library-book-catalog/).
+
 ## Development
 
 ### Prerequisites

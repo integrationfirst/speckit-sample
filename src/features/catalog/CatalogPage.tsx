@@ -1,0 +1,171 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { filterBooks, sortBooks } from "../../catalog/catalog";
+import type { BookFields } from "../../catalog/types";
+import { useCatalog } from "../../catalog/useCatalog";
+import { BookFormDialog } from "./BookFormDialog";
+import { ConfirmRemoveDialog } from "./ConfirmRemoveDialog";
+import { BookList } from "./BookList";
+import type { BookButtonKind, BookItemActions } from "./BookListItem";
+import { buttonStyles } from "./buttonStyles";
+import { SearchField } from "./SearchField";
+
+/** At most one dialog is open at a time (data-model.md "View state"). */
+type DialogState =
+  | null
+  | { kind: "add" }
+  | { kind: "edit"; bookId: string }
+  | { kind: "remove"; bookId: string };
+
+/** Where focus goes once the dialog has closed (research R-05). */
+type FocusTarget =
+  | { kind: "add-button" }
+  | { kind: "heading" }
+  | { kind: BookButtonKind; bookId: string };
+
+function buttonKey(kind: BookButtonKind, bookId: string): string {
+  return `${kind}:${bookId}`;
+}
+
+export function CatalogPage() {
+  const { books, addBook, updateBook, removeBook } = useCatalog();
+  const [query, setQuery] = useState("");
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const bookButtons = useRef(new Map<string, HTMLButtonElement>());
+  const pendingFocus = useRef<FocusTarget | null>(null);
+
+  useEffect(() => {
+    if (dialog !== null) {
+      return;
+    }
+    const target = pendingFocus.current;
+    pendingFocus.current = null;
+    if (target === null) {
+      return;
+    }
+    let element: HTMLElement | null | undefined;
+    if (target.kind === "add-button") {
+      element = addButtonRef.current;
+    } else if (target.kind === "heading") {
+      element = headingRef.current;
+    } else {
+      element = bookButtons.current.get(buttonKey(target.kind, target.bookId));
+    }
+    // The target may be hidden by the search; the heading always exists.
+    (element ?? headingRef.current)?.focus();
+  }, [dialog]);
+
+  function closeDialog(target: FocusTarget) {
+    pendingFocus.current = target;
+    setDialog(null);
+  }
+
+  function handleAdd(fields: BookFields) {
+    const book = addBook(fields);
+    setAnnouncement(`Added “${book.title}”.`);
+    closeDialog({ kind: "add-button" });
+  }
+
+  const actions: BookItemActions = {
+    onEdit: (bookId) => {
+      setDialog({ kind: "edit", bookId });
+    },
+    onRemove: (bookId) => {
+      setDialog({ kind: "remove", bookId });
+    },
+    buttonRef: (kind, bookId, element) => {
+      const key = buttonKey(kind, bookId);
+      if (element === null) {
+        bookButtons.current.delete(key);
+      } else {
+        bookButtons.current.set(key, element);
+      }
+    },
+  };
+
+  const dialogBook =
+    dialog === null || dialog.kind === "add"
+      ? undefined
+      : books.find((book) => book.id === dialog.bookId);
+  const editingBook = dialog?.kind === "edit" ? dialogBook : undefined;
+  const removingBook = dialog?.kind === "remove" ? dialogBook : undefined;
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <h1 className="text-3xl font-bold break-words sm:text-4xl">
+        Book catalog
+      </h1>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <SearchField value={query} onChange={setQuery} />
+        <button
+          ref={addButtonRef}
+          type="button"
+          className={buttonStyles.primary}
+          onClick={() => {
+            setDialog({ kind: "add" });
+          }}
+        >
+          Add book
+        </button>
+      </div>
+      <section aria-labelledby={headingId} className="mt-8">
+        <h2
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+        >
+          Books ({books.length})
+        </h2>
+        <BookList
+          books={filterBooks(sortBooks(books), query)}
+          totalCount={books.length}
+          query={query}
+          actions={actions}
+        />
+      </section>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {dialog?.kind === "add" && (
+        <BookFormDialog
+          books={books}
+          onSave={handleAdd}
+          onCancel={() => {
+            closeDialog({ kind: "add-button" });
+          }}
+        />
+      )}
+      {editingBook !== undefined && (
+        <BookFormDialog
+          key={editingBook.id}
+          book={editingBook}
+          books={books}
+          onSave={(fields) => {
+            updateBook(editingBook.id, fields);
+            closeDialog({ kind: "edit", bookId: editingBook.id });
+          }}
+          onCancel={() => {
+            closeDialog({ kind: "edit", bookId: editingBook.id });
+          }}
+        />
+      )}
+      {removingBook !== undefined && (
+        <ConfirmRemoveDialog
+          book={removingBook}
+          onConfirm={() => {
+            removeBook(removingBook.id);
+            setAnnouncement(`Removed “${removingBook.title}”.`);
+            closeDialog({ kind: "heading" });
+          }}
+          onCancel={() => {
+            closeDialog({ kind: "remove", bookId: removingBook.id });
+          }}
+        />
+      )}
+    </div>
+  );
+}
