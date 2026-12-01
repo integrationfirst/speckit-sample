@@ -16,8 +16,8 @@ Commands (one JSON object on stdout; exit 0 ok, 2 refused, 3 waiting, 1 error):
   branch  --story N                  switch to the feature branch named after the spec folder
                                      that speckit.specify recorded in .specify/feature.json
   request --story N --stage S        post the spec/plan/tasks approval request on the story
-                                     issue via `issue-flow request` (documents inlined; no
-                                     Confluence)
+                                     issue via `issue-flow request` (documents inlined, plan
+                                     includes contracts/*.md; no Confluence)
   start   --story N                  commit the feature docs, record the branch, label in-progress
   open-pr --story N                  push the feature branch, open or update the PR into the
                                      default branch, label in-review
@@ -132,6 +132,10 @@ def request(args, root: Path) -> dict:
     _, fdir = _feature(state)
     arts = [f"{fdir}/{name}" for name in STAGE_ARTIFACTS[args.stage]
             if (root / fdir / name).is_file()]
+    if args.stage == "plan":
+        # Interface contracts are part of the plan the team lead approves.
+        arts += sorted(p.relative_to(root).as_posix()
+                       for p in (root / fdir / "contracts").glob("*.md") if p.is_file())
     if not arts:
         raise Refusal(f"no {args.stage} document found in {fdir}")
     argv = [str(root / ISSUE_FLOW), "request", "--epic", str(args.story), "--stage", args.stage,

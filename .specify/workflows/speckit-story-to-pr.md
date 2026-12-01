@@ -39,7 +39,7 @@ flowchart TD
 ```
 
 Each `stage` box calls `speckit-story-stage`:
-1. `story-flow request` posts the documents inline on the story issue as a "Review requested" comment. The spec stage posts `spec.md`; the plan stage posts `plan.md`, `research.md`, `data-model.md` and `quickstart.md` when they exist; the tasks stage posts `tasks.md`.
+1. `story-flow request` posts the documents inline on the story issue as a "Review requested" comment. The spec stage posts `spec.md`; the plan stage posts `plan.md`, `research.md`, `data-model.md`, `quickstart.md` and every `contracts/*.md` file that exists; the tasks stage posts `tasks.md`.
 2. `issue-flow check-approval --wait` waits for the approvers.
 3. If the document changed after the request (stale), the stage posts a new request. If it was rejected, the stage regenerates the document from the feedback and posts a new request.
 
