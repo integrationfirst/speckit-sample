@@ -168,6 +168,38 @@ test("AS8 Try again after a failure fills the fields and removes the error", asy
   await expect(dialog.getByRole("button", { name: LOOKUP })).toBeFocused();
 });
 
+test("T020 FR-012 AS13 Try again with the keyboard keeps focus in the form while loading and after another failure", async ({
+  page,
+}) => {
+  let releaseSecond: () => void = () => undefined;
+  const secondArrived = new Promise<void>((arrived) => {
+    void mockOpenLibrary(page, async (route, call) => {
+      if (call === 2) {
+        await new Promise<void>((release) => {
+          releaseSecond = release;
+          arrived();
+        });
+      }
+      await route.abort();
+    });
+  });
+  await page.goto("/");
+  const dialog = await openAddForm(page);
+  await dialog.getByLabel("ISBN").fill("9780132350884");
+  await dialog.getByRole("button", { name: LOOKUP }).click();
+  await expect(dialog.getByRole("status")).toHaveText(UNREACHABLE);
+
+  await dialog.getByRole("button", { name: "Try again" }).focus();
+  await page.keyboard.press("Enter");
+
+  await secondArrived;
+  await expect(dialog.getByRole("status")).toHaveText("Looking up…");
+  await expect(dialog.getByRole("button", { name: LOOKUP })).toBeFocused();
+  releaseSecond();
+  await expect(dialog.getByRole("status")).toHaveText(UNREACHABLE);
+  await expect(dialog.getByRole("button", { name: LOOKUP })).toBeFocused();
+});
+
 test("AS13 works with the keyboard only and keeps focus on the lookup button", async ({
   page,
 }) => {
