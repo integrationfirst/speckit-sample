@@ -66,39 +66,44 @@ search reaches `href`. The only value that reaches `src` is a cover id that pass
 ### Acceptance-scenario traceability (FR-013)
 
 Unit = Vitest (`src/**`), E2E = Playwright (`tests/e2e/catalog-open-library-search.spec.ts`).
-Names are the planned titles; `tasks.md` may refine them, and the final names are recorded after
-implementation.
+Final test names after implementation (T029). `BookFormDialog.test.tsx` names below sit in its
+`describe("Search Open Library")` block.
 
 | Scenario | Unit / component | E2E |
 |----------|------------------|-----|
-| AS1 option shows a labelled, focused field | `OpenLibrarySearch.test.tsx › AS1 the Search Open Library button opens a "Title or author" field with focus and aria-expanded`; `BookFormDialog.test.tsx › AS1 the add form offers Search Open Library; the edit form does not` | `AS1 AS2 AS5 AS6 AS8 searches, lists results, picks one and saves only on Save` |
-| AS2 one search, ≤ 10 results with cover/placeholder, title, authors, year | `openLibrarySearch.test.ts › AS2 searchUrl encodes the trimmed text with the fixed fields and limit`, `AS2 parses search-refactoring.json into 10 results`; `SearchResultList.test.tsx › AS2 each result is a button showing cover, title, authors and year` | same as AS1 (asserts one `search.json` call, its URL, 10 buttons) |
-| AS3 < 3 characters: no search | `useOpenLibrarySearch.test.tsx › AS3 fewer than 3 trimmed characters never sends a search` | `AS3 AS4 short text sends nothing; quick typing sends one search` |
+| AS1 option shows a labelled, focused field | `OpenLibrarySearch.test.tsx › AS1 the Search Open Library button opens a "Title or author" field with focus and aria-expanded`, `closing the panel cancels a pending search and reopening starts empty`; `BookFormDialog.test.tsx › AS1 the add form offers Search Open Library; the edit form does not`, `AS1 the edit form has no Search Open Library` | `AS1 AS2 AS5 AS6 AS8 searches, lists results, picks one and saves only on Save` |
+| AS2 one search, ≤ 10 results with cover/placeholder, title, authors, year | `openLibrarySearch.test.ts › AS2 searchUrl encodes the trimmed text with the fixed fields and limit`, `AS2 parses search-refactoring.json into 10 results`, `AS2 sends one request to searchUrl(query) and parses the answer`; `SearchResultList.test.tsx › AS2 each result is a button showing cover, title, authors and year` | same as AS1 (asserts one `search.json` call, its URL, 10 buttons) |
+| AS3 < 3 characters: no search | `useOpenLibrarySearch.test.tsx › AS3 fewer than 3 trimmed characters never sends a search (…)` | `AS3 AS4 short text sends nothing; quick typing sends one search` |
 | AS4 quick typing → one search after pause | `useOpenLibrarySearch.test.tsx › AS4 keystrokes within 400 ms send one search for the final text` | same as AS3 |
-| AS5 result count announced | `OpenLibrarySearch.test.tsx › AS5 the status line reads "10 results" / "1 result"` | asserted in the AS1 test |
-| AS6 ISBN-13 chosen, lookup fills the year | `openLibrarySearch.test.ts › AS6 pickIsbn prefers the first valid ISBN-13`; `BookFormDialog.test.tsx › AS6 picking a result fills Title, Author, ISBN-13 and the edition year, keeping the chosen Title and Author` | asserted in the AS1 test (one `/api/books?bibkeys=ISBN:9780201485677` call) |
+| AS5 result count announced | `useOpenLibrarySearch.test.tsx › SEARCH_MESSAGES › AS5 counts results`; `OpenLibrarySearch.test.tsx › AS5 the status line reads "10 results" / "1 result"` | asserted in the AS1 test |
+| AS6 ISBN-13 chosen, lookup fills the year | `openLibrarySearch.test.ts › AS6 pickIsbn prefers the first valid ISBN-13`; `BookFormDialog.test.tsx › AS6 AS13 picking a result fills Title, Author, ISBN-13 and the edition year, keeping the chosen Title and Author` | asserted in the AS1 test (one `/api/books?bibkeys=ISBN:9780201485677` call) |
 | AS7 only ISBN-10 → ISBN-10 used | `openLibrarySearch.test.ts › AS7 pickIsbn falls back to the first valid ISBN-10`; `BookFormDialog.test.tsx › AS7 a result with only ISBN-10 fills and looks up the ISBN-10` | — |
 | AS8 nothing saved until Save; existing rules apply | `BookFormDialog.test.tsx › AS8 picking never calls onSave; Save passes the filled fields and edition extras` | asserted in the AS1 test (stored catalog unchanged before Save) |
-| AS9 no ISBN → Title/Author only, notice, no lookup | `BookFormDialog.test.tsx › AS9 a result with no ISBN fills Title and Author, clears ISBN, shows the notice and sends no lookup`; `IsbnLookup.test.tsx › AS9 IsbnLookupStatus shows the notice while idle` | `AS9 a result without an ISBN asks for it by hand` |
-| AS10 no matches message | `openLibrarySearch.test.ts › AS10 empty docs → no-results`; `OpenLibrarySearch.test.tsx › AS10 shows "No books found on Open Library"` | `AS10 AS11 AS12 each failure shows its own message and the form still saves by hand` |
-| AS11 network error message | `openLibrarySearch.test.ts › AS11 network error / non-2xx / non-JSON / no docs array → unreachable`; `openLibrary.test.ts › fetchJson › AS11 …` | same as AS10 |
-| AS12 timeout message | `openLibrarySearch.test.ts › AS12 no answer within timeoutMs → timeout`; `openLibrary.test.ts › fetchJson › AS12 timeout is reported as timeout`; `OpenLibrarySearch.test.tsx › AS12 shows "Open Library is taking too long to answer."` | same as AS10 (`page.clock`) |
-| AS13 keyboard only, visible focus | `OpenLibrarySearch.test.tsx › AS13 Enter in the search field does not submit the form`; `BookFormDialog.test.tsx › AS13 focus moves to Title after a pick (ISBN input when none)` | `AS13 AS15 the whole flow works with the keyboard alone` (+ axe state 1) |
+| AS9 no ISBN → Title/Author only, notice, no lookup | `BookFormDialog.test.tsx › AS9 AS13 a result with no ISBN fills Title and Author, clears ISBN, shows the notice and sends no lookup`, `AS9 editing the ISBN clears the notice`, `AS9 picking another result clears the notice`; `IsbnLookup.test.tsx › AS9 IsbnLookupStatus shows the notice while idle` | `AS9 a result without an ISBN asks for it by hand` |
+| AS10 no matches message | `openLibrarySearch.test.ts › AS10 empty docs → no-results`, `AS10 every doc skipped → no-results`, `AS10 resolves no-results for search-empty.json`; `OpenLibrarySearch.test.tsx › AS10 AS11 AS12 a no-results answer shows "No books found on Open Library"` | `AS10 AS15 no matches shows its message, passes axe and the form still saves by hand` |
+| AS11 network error message | `openLibrary.test.ts › fetchJson › AS11 resolves unreachable when fetch rejects`, `AS11 resolves unreachable for …`; `openLibrarySearch.test.ts › AS11 network error / non-2xx / non-JSON / no docs array → unreachable`, `AS11 … → unreachable`; `OpenLibrarySearch.test.tsx › AS10 AS11 AS12 a unreachable answer shows "Couldn't reach Open Library."` | `AS11 a network error shows its message and the form still saves by hand` |
+| AS12 timeout message | `openLibrary.test.ts › fetchJson › AS12 timeout is reported as timeout and clears its timer`; `openLibrarySearch.test.ts › AS12 no answer within timeoutMs → timeout`; `OpenLibrarySearch.test.tsx › AS10 AS11 AS12 a timeout answer shows "Open Library is taking too long to answer."` | `AS12 a search with no answer after 10 seconds shows its message and the form still saves by hand` (`page.clock`) |
+| AS13 keyboard only, visible focus | `OpenLibrarySearch.test.tsx › AS13 Enter in the search field does not submit the form`; `BookFormDialog.test.tsx › AS6 AS13 …` (focus on Title), `AS9 AS13 …` (focus on ISBN) | `AS13 AS15 the whole flow works with the keyboard alone` (+ axe state 1) |
 | AS14 no horizontal scroll at 320 px | — | `AS14 no horizontal scroll at 320 px with long results showing` |
-| AS15 axe clean with results showing | — | axe in the AS13 test (state 1) and the AS10 test (state 2) |
+| AS15 axe clean with results showing | — | axe in `AS13 AS15 …` (state 1) and `AS10 AS15 …` (state 2) |
 
 Edge cases: text shortened below 3 (`useOpenLibrarySearch.test.tsx › edge case shortening below 3
-characters cancels the pending search and clears results`); out-of-order answers (`edge case only the
-latest search's answer is shown`); new search clears old state (`edge case sending a new search clears
-earlier results and message`); more than 10 (`openLibrarySearch.test.ts › edge case more than 10 docs
-are capped at 10`); missing fields (`edge case missing author / year / cover are left out`, `docs without
-a title are skipped`); several authors (`edge case authors joined ", "` + `BookFormDialog` AS6 fixture);
-cover fails (`SearchResultList.test.tsx › edge case a failing cover shows the placeholder`, e2e
-`mockCovers(page, "fail")` in AS14); lookup not found / fails after pick (`BookFormDialog.test.tsx › edge
-case the chosen Title, Author and ISBN stay when the lookup finds nothing`); fields already typed
-(`edge case a pick replaces Title, Author and ISBN and never Copies`); duplicate ISBN
-(`BookFormDialog.test.tsx › edge case a picked ISBN already in the catalog is blocked on Save`); long
-titles (e2e AS14).
+characters cancels the pending search`, `edge case shortening below 3 characters aborts the request in
+flight and clears results`); out-of-order answers (`edge case only the latest search's answer is
+shown`); new search clears old state (`edge case sending a new search clears earlier results and
+message`, `a new search clears an earlier failure message`); more than 10 (`openLibrarySearch.test.ts ›
+edge case more than 10 docs are capped at 10`); missing fields (`edge case missing author / year / cover
+are left out`, `edge case docs without a title are skipped (…)`, `edge case docs without a title are
+skipped and do not count toward the cap`; `SearchResultList.test.tsx › edge case Missing result fields:
+the author and year lines are left out`); several authors (`edge case authors joined ", ", blank names
+dropped, none → ""` + `BookFormDialog` AS6 fixture); cover fails (`SearchResultList.test.tsx › edge case
+a failing cover shows the placeholder`; `BookCover.test.tsx › decorative › edge case Cover fails to load:
+an error swaps to the aria-hidden placeholder`; e2e `mockCovers(page, "fail")` in AS14); lookup not
+found / fails after pick (`BookFormDialog.test.tsx › edge case the chosen Title, Author and ISBN stay
+when the lookup finds nothing`, `edge case the chosen values stay when the lookup fails`); pick while a
+lookup is in flight (`edge case picking while a lookup is in flight never applies the older answer`);
+fields already typed (`edge case a pick replaces Title, Author and ISBN and never Copies`); duplicate ISBN
+(`edge case a picked ISBN already in the catalog is blocked on Save`); long titles (e2e AS14).
 
 Existing tests that change (SC-006): none expected. `lookupIsbn` keeps its signature and outcomes; the
 `fetchJson` extraction is verified by the unchanged `openLibrary.test.ts` lookup tests. Tab-order

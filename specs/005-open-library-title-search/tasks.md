@@ -97,8 +97,8 @@ Single project at the repository root: logic in `src/catalog/`, UI in `src/featu
 
 **Purpose**: Gate and traceability. The live check against the real Open Library service (quickstart §3) is a note for the PR reviewer, not a task, because the automated implement step cannot reach the network.
 
-- [ ] T028 Run the full quality gate from quickstart §1 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0 (FR-014), and `package.json` and `package-lock.json` are unchanged (no new dependency)
-- [ ] T029 [P] Replace the "Unit / component" and "E2E" cells of the acceptance-scenario traceability table and the edge-case paragraph in `specs/005-open-library-title-search/plan.md` with the final test names from T005–T018, so every scenario AS1–AS15 points to at least one named test (FR-013, constitution Principle II)
+- [X] T028 Run the full quality gate from quickstart §1 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0 (FR-014), and `package.json` and `package-lock.json` are unchanged (no new dependency)
+- [X] T029 [P] Replace the "Unit / component" and "E2E" cells of the acceptance-scenario traceability table and the edge-case paragraph in `specs/005-open-library-title-search/plan.md` with the final test names from T005–T018, so every scenario AS1–AS15 points to at least one named test (FR-013, constitution Principle II)
 
 **Note for the PR reviewer** (not a task): before merging, run the manual check in `specs/005-open-library-title-search/quickstart.md` §3 against the real service with `npm run dev`, and confirm `search.json` still answers CORS requests with the requested fields (plan risk 1).
 
