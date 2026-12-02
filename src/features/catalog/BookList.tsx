@@ -1,5 +1,6 @@
 import type { Book } from "../../catalog/types";
 import { BookListItem, type BookItemActions } from "./BookListItem";
+import { OpenLibraryCredit } from "./OpenLibraryCredit";
 
 interface BookListProps {
   /** Books to show, already sorted and filtered. */
@@ -32,6 +33,10 @@ export function BookList({ books, totalCount, query, actions }: BookListProps) {
             <BookListItem key={book.id} book={book} actions={actions} />
           ))}
         </ul>
+      )}
+      {/* Credit once per view, only while a shown book displays an Open Library cover (R-09). */}
+      {books.some((book) => book.openLibrary?.coverId !== undefined) && (
+        <OpenLibraryCredit />
       )}
     </>
   );

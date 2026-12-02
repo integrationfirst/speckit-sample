@@ -1,10 +1,12 @@
 import type { Book } from "../../catalog/types";
+import { BookCover } from "./BookCover";
 import { buttonStyles } from "./buttonStyles";
 
-export type BookButtonKind = "edit" | "remove";
+export type BookButtonKind = "details" | "edit" | "remove";
 
 /** Per-book actions supplied by the catalog page. */
 export interface BookItemActions {
+  onDetails: (bookId: string) => void;
   onEdit: (bookId: string) => void;
   onRemove: (bookId: string) => void;
   /** Receives each action button so the page can move focus back to it (research R-05). */
@@ -28,46 +30,51 @@ export function BookListItem({ book, actions }: BookListItemProps) {
     ["Copies", String(book.copies)],
   ];
 
+  // Order is the tab order: Details, Edit, Remove (UI contract "Catalog list item").
+  const buttons: {
+    kind: BookButtonKind;
+    label: string;
+    name: string;
+    onClick: (bookId: string) => void;
+  }[] = [
+    { kind: "details", label: "Details", name: `Details for ${book.title}`, onClick: actions.onDetails },
+    { kind: "edit", label: "Edit", name: `Edit ${book.title}`, onClick: actions.onEdit },
+    { kind: "remove", label: "Remove", name: `Remove ${book.title}`, onClick: actions.onRemove },
+  ];
+
   return (
-    <li className="rounded-lg border border-slate-200 p-4">
-      <h3 className="text-lg font-semibold break-words text-slate-900">
-        {book.title}
-      </h3>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        {details.map(([term, value]) => (
-          <div key={term} className="contents">
-            <dt className="font-medium text-slate-600">{term}</dt>
-            <dd className="min-w-0 break-words text-slate-900">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          ref={(element) => {
-            actions.buttonRef("edit", book.id, element);
-          }}
-          type="button"
-          aria-label={`Edit ${book.title}`}
-          className={buttonStyles.secondary}
-          onClick={() => {
-            actions.onEdit(book.id);
-          }}
-        >
-          Edit
-        </button>
-        <button
-          ref={(element) => {
-            actions.buttonRef("remove", book.id, element);
-          }}
-          type="button"
-          aria-label={`Remove ${book.title}`}
-          className={buttonStyles.secondary}
-          onClick={() => {
-            actions.onRemove(book.id);
-          }}
-        >
-          Remove
-        </button>
+    <li className="flex gap-3 rounded-lg border border-slate-200 p-4">
+      <BookCover coverId={book.openLibrary?.coverId} title={book.title} size="small" />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-lg font-semibold break-words text-slate-900">
+          {book.title}
+        </h3>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          {details.map(([term, value]) => (
+            <div key={term} className="contents">
+              <dt className="font-medium text-slate-600">{term}</dt>
+              <dd className="min-w-0 break-words text-slate-900">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {buttons.map(({ kind, label, name, onClick }) => (
+            <button
+              key={kind}
+              ref={(element) => {
+                actions.buttonRef(kind, book.id, element);
+              }}
+              type="button"
+              aria-label={name}
+              className={buttonStyles.secondary}
+              onClick={() => {
+                onClick(book.id);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </li>
   );

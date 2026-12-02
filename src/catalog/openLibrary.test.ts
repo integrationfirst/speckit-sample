@@ -123,12 +123,9 @@ describe("toOpenLibraryDetails", () => {
   /** The full record with some fields replaced (or removed with `undefined`). */
   function fullWith(override: Record<string, unknown>): Record<string, unknown> {
     const entry: Record<string, unknown> = { ...FULL_ENTRY, ...override };
-    for (const [key, value] of Object.entries(override)) {
-      if (value === undefined) {
-        delete entry[key];
-      }
-    }
-    return entry;
+    return Object.fromEntries(
+      Object.entries(entry).filter(([, value]) => value !== undefined),
+    );
   }
 
   it("AS1 maps full-details.json to every extra detail", () => {

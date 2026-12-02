@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lookupIsbn, type LookupDetails } from "./openLibrary";
+import type { OpenLibraryDetails } from "./types";
+
+/** Receives the form strings and the extras to keep with the book (research R-05). */
+export type OnFound = (
+  details: LookupDetails,
+  openLibrary: OpenLibraryDetails | undefined,
+) => void;
 
 export type LookupStatus = "idle" | "loading" | "filled" | "not-found" | "unreachable";
 
@@ -18,7 +25,7 @@ export const LOOKUP_MESSAGES = {
  */
 export function useIsbnLookup(): {
   status: LookupStatus;
-  start: (isbn: string, onFound: (details: LookupDetails) => void) => void;
+  start: (isbn: string, onFound: OnFound) => void;
   cancel: () => void;
 } {
   const [status, setStatus] = useState<LookupStatus>("idle");
@@ -33,7 +40,7 @@ export function useIsbnLookup(): {
   );
 
   const start = useCallback(
-    (isbn: string, onFound: (details: LookupDetails) => void) => {
+    (isbn: string, onFound: OnFound) => {
       if (inFlight.current !== null) {
         return;
       }
@@ -47,7 +54,7 @@ export function useIsbnLookup(): {
         inFlight.current = null;
         switch (outcome.kind) {
           case "found":
-            onFound(outcome.details);
+            onFound(outcome.details, outcome.openLibrary);
             setStatus("filled");
             return;
           case "not-found":

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SAMPLE_BOOKS } from "./sampleBooks";
 import { loadCatalog, saveCatalog } from "./storage";
-import type { Book, BookFields } from "./types";
+import type { Book, BookFields, OpenLibraryDetails } from "./types";
 
 function initialBooks(): readonly Book[] {
   const loaded = loadCatalog();
@@ -17,17 +17,22 @@ export function useCatalog() {
     saveCatalog(next);
   }
 
-  function addBook(fields: BookFields): Book {
-    const book: Book = { id: crypto.randomUUID(), ...fields };
+  /** Stores `openLibrary` only when given, so hand-entered books have no such property. */
+  function addBook(fields: BookFields, openLibrary?: OpenLibraryDetails): Book {
+    const book: Book =
+      openLibrary === undefined
+        ? { id: crypto.randomUUID(), ...fields }
+        : { id: crypto.randomUUID(), ...fields, openLibrary };
     commit([...books, book]);
     return book;
   }
 
+  /** Replaces the editable core only; Open Library extras are kept (FR-003). */
   function updateBook(id: string, fields: BookFields): void {
     if (!books.some((book) => book.id === id)) {
       return;
     }
-    commit(books.map((book) => (book.id === id ? { id, ...fields } : book)));
+    commit(books.map((book) => (book.id === id ? { ...book, ...fields, id } : book)));
   }
 
   function removeBook(id: string): void {
