@@ -1,0 +1,3 @@
+# Run self-trace — local diagnostic, read only by the doctor.
+.trace.jsonl
+*/.trace.jsonl
