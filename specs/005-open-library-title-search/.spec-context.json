@@ -1,0 +1,53 @@
+{
+  "workflow": "speckit",
+  "specName": "Find a Book on Open Library by Title or Author",
+  "branch": "main",
+  "currentStep": "tasks",
+  "status": "ready-to-implement",
+  "history": [
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T09:57:08.511Z"
+    },
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T09:58:23.072Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T10:03:57.166Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T10:08:37.226Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T10:11:00.294Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T10:13:54.694Z"
+    }
+  ],
+  "telemetryInstanceId": "2b712b3e-5912-4344-b241-71e9c0c31b8f",
+  "workingBranch": "005-open-library-title-search"
+}
