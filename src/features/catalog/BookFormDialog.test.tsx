@@ -384,6 +384,42 @@ describe("ISBN lookup", () => {
     expect(lookupButton()).toHaveFocus();
   });
 
+  it("T020 FR-012 AS13 Try again keeps focus in the form while loading and when the retry fails again", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderLookup();
+    type("ISBN", "9780132350884");
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.unreachable);
+    const deferred = deferredFetch();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    expect(status()).toHaveTextContent(LOOKUP_MESSAGES.loading);
+    expect(lookupButton()).toHaveFocus();
+    await deferred.resolve(new Response("oops", { status: 500 }));
+    await expectStatus(LOOKUP_MESSAGES.unreachable);
+    expect(lookupButton()).toHaveFocus();
+  });
+
+  it("T020 FR-012 Try again that ends in not found keeps focus on the lookup button", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(jsonResponse(notFound));
+    renderLookup();
+    type("ISBN", "9780132350884");
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.unreachable);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    await expectStatus(LOOKUP_MESSAGES.notFound);
+    expect(lookupButton()).toHaveFocus();
+  });
+
   it("AS10 a title-only record fills the title and clears typed author and year", async () => {
     answerWith(sparse);
     renderLookup();

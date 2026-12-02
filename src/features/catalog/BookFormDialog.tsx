@@ -146,12 +146,12 @@ export function BookFormDialog({
       lookup.cancel();
       return;
     }
-    lookup.start(values.isbn, (details) => {
-      applyLookup(details);
-      if (retry) {
-        lookupButtonRef.current?.focus();
-      }
-    });
+    if (retry) {
+      // Try again unmounts as soon as the retry starts; move focus first so it
+      // never falls to <body>, whatever the outcome (FR-012, research R-07).
+      lookupButtonRef.current?.focus();
+    }
+    lookup.start(values.isbn, applyLookup);
   }
 
   return (
