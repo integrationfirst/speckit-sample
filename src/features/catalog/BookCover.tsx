@@ -7,6 +7,8 @@ interface BookCoverProps {
   coverId: number | undefined;
   title: string;
   size: CoverSize;
+  /** The image only decorates text that already names the book (005 research R-09): `alt=""`. */
+  decorative?: boolean | undefined;
 }
 
 /** Fixed boxes so a loading or failing cover never shifts the layout (research R-07). */
@@ -30,7 +32,17 @@ function Placeholder({ size }: { size: CoverSize }) {
   );
 }
 
-function CoverImage({ coverId, title, size }: { coverId: number; title: string; size: CoverSize }) {
+function CoverImage({
+  coverId,
+  title,
+  size,
+  decorative,
+}: {
+  coverId: number;
+  title: string;
+  size: CoverSize;
+  decorative: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const { width, height, letter, box } = SIZES[size];
 
@@ -40,7 +52,7 @@ function CoverImage({ coverId, title, size }: { coverId: number; title: string; 
   return (
     <img
       src={coverUrl(coverId, letter)}
-      alt={`Cover of ${title}`}
+      alt={decorative ? "" : `Cover of ${title}`}
       width={width}
       height={height}
       loading={size === "small" ? "lazy" : undefined}
@@ -54,10 +66,18 @@ function CoverImage({ coverId, title, size }: { coverId: number; title: string; 
 }
 
 /** A book's cover, or the placeholder when it has none or the image fails to load. */
-export function BookCover({ coverId, title, size }: BookCoverProps) {
+export function BookCover({ coverId, title, size, decorative = false }: BookCoverProps) {
   if (coverId === undefined) {
     return <Placeholder size={size} />;
   }
   // Keyed on the id so a new cover gets a fresh attempt after an earlier failure.
-  return <CoverImage key={coverId} coverId={coverId} title={title} size={size} />;
+  return (
+    <CoverImage
+      key={coverId}
+      coverId={coverId}
+      title={title}
+      size={size}
+      decorative={decorative}
+    />
+  );
 }

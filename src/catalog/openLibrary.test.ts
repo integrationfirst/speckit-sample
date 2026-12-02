@@ -9,6 +9,7 @@ import {
   COVERS_ORIGIN,
   LOOKUP_TIMEOUT_MS,
   coverUrl,
+  fetchJson,
   firstYear,
   lookupIsbn,
   lookupUrl,
@@ -444,5 +445,101 @@ describe("lookupIsbn", () => {
 
     expect(outcome.kind).toBe("found");
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("fetchJson (research R-02)", () => {
+  const URL_ = "https://openlibrary.org/search.json?q=x";
+  const TIMEOUT = 50;
+
+  it("resolves ok with the parsed body for a 2xx JSON answer, sending Accept: application/json", async () => {
+    const fetchFn = answering(jsonResponse({ docs: [] }));
+
+    const outcome = await fetchJson(URL_, { fetchFn, timeoutMs: TIMEOUT });
+
+    expect(outcome).toEqual({ kind: "ok", body: { docs: [] } });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [input, init] = fetchFn.mock.calls[0] ?? [];
+    expect(input).toBe(URL_);
+    expect(new Headers(init?.headers).get("Accept")).toBe("application/json");
+  });
+
+  it("AS11 resolves unreachable when fetch rejects", async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    expect(await fetchJson(URL_, { fetchFn, timeoutMs: TIMEOUT })).toEqual({
+      kind: "unreachable",
+    });
+  });
+
+  it.each([
+    ["a 500 response", () => jsonResponse({ docs: [] }, 500)],
+    ["a 404 response", () => jsonResponse({}, 404)],
+    ["a non-JSON body", () => new Response("<html>oops</html>")],
+  ])("AS11 resolves unreachable for %s", async (_name, make) => {
+    const outcome = await fetchJson(URL_, { fetchFn: answering(make()), timeoutMs: TIMEOUT });
+
+    expect(outcome).toEqual({ kind: "unreachable" });
+  });
+
+  it("AS12 timeout is reported as timeout and clears its timer", async () => {
+    vi.useFakeTimers();
+
+    const pending = fetchJson(URL_, { fetchFn: hanging(), timeoutMs: TIMEOUT });
+    vi.advanceTimersByTime(TIMEOUT);
+
+    expect(await pending).toEqual({ kind: "timeout" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("defaults the timeout to LOOKUP_TIMEOUT_MS", async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    const pending = fetchJson(URL_, { fetchFn: hanging() }).then((outcome) => {
+      settled = true;
+      return outcome;
+    });
+
+    vi.advanceTimersByTime(LOOKUP_TIMEOUT_MS - 1);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    vi.advanceTimersByTime(1);
+    expect(await pending).toEqual({ kind: "timeout" });
+  });
+
+  it("resolves cancelled when the caller aborts", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+
+    const pending = fetchJson(URL_, {
+      fetchFn: hanging(),
+      signal: controller.signal,
+      timeoutMs: TIMEOUT,
+    });
+    controller.abort();
+
+    expect(await pending).toEqual({ kind: "cancelled" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("resolves cancelled without fetching when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchFn = hanging();
+
+    const outcome = await fetchJson(URL_, { fetchFn, signal: controller.signal });
+
+    expect(outcome).toEqual({ kind: "cancelled" });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("never rejects, even when reading the body throws", async () => {
+    const broken = jsonResponse({});
+    vi.spyOn(broken, "json").mockRejectedValue(new Error("stream broke"));
+
+    await expect(
+      fetchJson(URL_, { fetchFn: answering(broken), timeoutMs: TIMEOUT }),
+    ).resolves.toEqual({ kind: "unreachable" });
   });
 });

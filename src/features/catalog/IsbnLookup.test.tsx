@@ -86,4 +86,31 @@ describe("IsbnLookupStatus", () => {
 
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  const NOTICE = "This book has no ISBN on Open Library. Enter the ISBN by hand.";
+
+  it("AS9 IsbnLookupStatus shows the notice while idle", () => {
+    render(<IsbnLookupStatus status="idle" onRetry={vi.fn()} notice={NOTICE} />);
+
+    const regions = screen.getAllByRole("status");
+    expect(regions).toHaveLength(1);
+    expect(regions[0]).toHaveTextContent(NOTICE);
+  });
+
+  it.each<[LookupStatus, string]>([
+    ["loading", LOOKUP_MESSAGES.loading],
+    ["filled", LOOKUP_MESSAGES.filled],
+    ["unreachable", LOOKUP_MESSAGES.unreachable],
+  ])("a %s lookup shows its own text instead of the notice", (status, text) => {
+    render(<IsbnLookupStatus status={status} onRetry={vi.fn()} notice={NOTICE} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(text);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("without a notice the idle status stays empty", () => {
+    render(<IsbnLookupStatus status="idle" onRetry={vi.fn()} notice={undefined} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/^$/);
+  });
 });

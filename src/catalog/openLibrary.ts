@@ -43,7 +43,8 @@ export type LookupOutcome =
 const TIMED_OUT = Symbol("timed out");
 const CALLER_ABORTED = Symbol("caller aborted");
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** True for a plain (non-array, non-null) object. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -169,23 +170,35 @@ function classify(body: unknown, normalizedIsbn: string): LookupOutcome {
     : { kind: "found", details, openLibrary: toOpenLibraryDetails(record) };
 }
 
-/** Never rejects (research R-03, R-04). `isbn` may contain hyphens/spaces; it is normalised. */
-export async function lookupIsbn(
-  isbn: string,
-  options: {
-    signal?: AbortSignal;
-    fetchFn?: typeof fetch;
-    timeoutMs?: number;
-  } = {},
-): Promise<LookupOutcome> {
+/** Result of one JSON request to Open Library; never thrown (data-model.md "FetchJsonOutcome"). */
+export type FetchJsonOutcome =
+  | { kind: "ok"; body: unknown }
+  | { kind: "unreachable" }
+  | { kind: "timeout" }
+  | { kind: "cancelled" };
+
+export interface FetchJsonOptions {
+  signal?: AbortSignal;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/**
+ * GETs `url` as JSON with a timeout and caller cancellation (research R-02).
+ * Never rejects. Non-2xx, a network error or a body that is not JSON →
+ * unreachable.
+ */
+export async function fetchJson(
+  url: string,
+  options: FetchJsonOptions = {},
+): Promise<FetchJsonOutcome> {
   const { signal, fetchFn = globalThis.fetch, timeoutMs = LOOKUP_TIMEOUT_MS } = options;
   if (signal?.aborted === true) {
     return { kind: "cancelled" };
   }
 
-  const normalized = normalizeIsbn(isbn);
   const controller = new AbortController();
-  // The abort reason records the first cause: timeout → unreachable, caller → cancelled (R-03).
+  // The abort reason records the first cause: timeout → timeout, caller → cancelled.
   const timer = setTimeout(() => {
     controller.abort(TIMED_OUT);
   }, timeoutMs);
@@ -195,7 +208,7 @@ export async function lookupIsbn(
   signal?.addEventListener("abort", forwardAbort, { once: true });
 
   try {
-    const response = await fetchFn(lookupUrl(normalized), {
+    const response = await fetchFn(url, {
       signal: controller.signal,
       headers: { Accept: "application/json" },
     });
@@ -203,13 +216,33 @@ export async function lookupIsbn(
       return { kind: "unreachable" };
     }
     const body: unknown = await response.json();
-    return classify(body, normalized);
+    return { kind: "ok", body };
   } catch {
-    return controller.signal.reason === CALLER_ABORTED
-      ? { kind: "cancelled" }
-      : { kind: "unreachable" };
+    const reason: unknown = controller.signal.reason;
+    if (reason === CALLER_ABORTED) {
+      return { kind: "cancelled" };
+    }
+    return reason === TIMED_OUT ? { kind: "timeout" } : { kind: "unreachable" };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", forwardAbort);
+  }
+}
+
+/** Never rejects (research R-03, R-04). `isbn` may contain hyphens/spaces; it is normalised. */
+export async function lookupIsbn(
+  isbn: string,
+  options: FetchJsonOptions = {},
+): Promise<LookupOutcome> {
+  const normalized = normalizeIsbn(isbn);
+  const outcome = await fetchJson(lookupUrl(normalized), options);
+  switch (outcome.kind) {
+    case "ok":
+      return classify(outcome.body, normalized);
+    case "timeout": // 003 shares one message for a network error and a timeout.
+    case "unreachable":
+      return { kind: "unreachable" };
+    case "cancelled":
+      return { kind: "cancelled" };
   }
 }

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { isValidIsbn } from "../../catalog/isbn";
 import type { LookupDetails } from "../../catalog/openLibrary";
+import type { SearchResult } from "../../catalog/openLibrarySearch";
 import type {
   Book,
   BookField,
@@ -20,10 +21,17 @@ import {
 import { buttonStyles } from "./buttonStyles";
 import { IsbnLookupButton, IsbnLookupStatus } from "./IsbnLookup";
 import { Modal } from "./Modal";
+import { OpenLibrarySearch } from "./OpenLibrarySearch";
 import { TextField } from "./TextField";
 
 /** Fields an Open Library lookup replaces; ISBN and copies are never touched (FR-005, FR-006). */
 const LOOKUP_FIELDS = ["title", "author", "year"] as const satisfies readonly BookField[];
+
+/** Fields a search pick replaces; year comes from the edition lookup, copies never (005 R-06). */
+const PICK_FIELDS = ["title", "author", "isbn"] as const satisfies readonly BookField[];
+
+/** Shown in the ISBN status line after picking a result without an ISBN (005 R-07). */
+export const NO_ISBN_NOTICE = "This book has no ISBN on Open Library. Enter the ISBN by hand.";
 
 interface BookFormDialogProps {
   /** The book being edited; omitted when adding. */
@@ -87,6 +95,8 @@ export function BookFormDialog({
   // Extras from the last successful lookup (data-model.md "Add-form lookup state").
   const [lookedUp, setLookedUp] = useState<OpenLibraryDetails | undefined>(undefined);
   const lookupButtonRef = useRef<HTMLButtonElement>(null);
+  // Hand-entry guidance after picking a search result without an ISBN (data-model.md "Add-form state").
+  const [isbnNotice, setIsbnNotice] = useState<string | undefined>(undefined);
   // Read by the lookup's async callback, which may outlive the render that started it.
   const submittedRef = useRef(false);
 
@@ -123,25 +133,69 @@ export function BookFormDialog({
     if (field === "isbn") {
       lookup.cancel(); // FR-013: an answer for the old ISBN is never applied.
       setLookedUp(undefined); // FR-002: extras belong to the ISBN that was looked up.
+      setIsbnNotice(undefined);
     }
+  }
+
+  /** Re-checks `fields` after a programmatic fill, once the form has been submitted. */
+  function revalidate(fields: readonly BookField[], next: BookFormValues) {
+    if (!submittedRef.current) {
+      return;
+    }
+    const ctx = context();
+    setErrors((current) => {
+      let errors = current;
+      for (const field of fields) {
+        errors = { ...errors, [field]: validateField(field, next, ctx) };
+      }
+      return errors;
+    });
+  }
+
+  /** From the edition looked up after a pick, only the year and the extras apply (005 R-06). */
+  function applyEdition(details: LookupDetails, openLibrary: OpenLibraryDetails | undefined) {
+    setValues((current) => ({ ...current, year: details.year }));
+    setLookedUp(openLibrary);
+    // Each rule reads only its own field, so the year alone is enough here.
+    revalidate(["year"], { ...EMPTY_VALUES, year: details.year });
+  }
+
+  /** Fills Title, Author and ISBN from a search result, then looks the ISBN up (005 R-06). */
+  function applyPick(result: SearchResult) {
+    lookup.cancel(); // An answer for an earlier ISBN is never applied.
+    setLookedUp(undefined);
+    const next: BookFormValues = {
+      ...values,
+      title: result.title,
+      author: result.author,
+      isbn: result.isbn ?? "",
+    };
+    setValues(next);
+    if (submittedRef.current) {
+      revalidate(PICK_FIELDS, next);
+    } else {
+      // Same as editing the ISBN before the first Save: drop a lookup's ISBN error.
+      setErrors((current) => {
+        const errors = { ...current };
+        delete errors.isbn;
+        return errors;
+      });
+    }
+    // Focus moves now, before the results list unmounts, so it never falls to <body>.
+    if (result.isbn === undefined) {
+      setIsbnNotice(NO_ISBN_NOTICE);
+      inputs.current.isbn?.focus();
+      return;
+    }
+    setIsbnNotice(undefined);
+    titleRef.current?.focus();
+    lookup.start(result.isbn, applyEdition);
   }
 
   function applyLookup(details: LookupDetails, openLibrary: OpenLibraryDetails | undefined) {
     setValues((current) => ({ ...current, ...details }));
     setLookedUp(openLibrary);
-    if (submittedRef.current) {
-      const ctx = context();
-      setErrors((current) => {
-        let next = current;
-        for (const field of LOOKUP_FIELDS) {
-          next = {
-            ...next,
-            [field]: validateField(field, { ...EMPTY_VALUES, ...details }, ctx),
-          };
-        }
-        return next;
-      });
-    }
+    revalidate(LOOKUP_FIELDS, { ...EMPTY_VALUES, ...details });
   }
 
   /** Shared by the lookup button and Try again; always reads the current ISBN (R-06, R-07). */
@@ -157,6 +211,7 @@ export function BookFormDialog({
       // never falls to <body>, whatever the outcome (FR-012, research R-07).
       lookupButtonRef.current?.focus();
     }
+    setIsbnNotice(undefined);
     lookup.start(values.isbn, applyLookup);
   }
 
@@ -189,6 +244,7 @@ export function BookFormDialog({
           }
         }}
       >
+        {isAdd && <OpenLibrarySearch onPick={applyPick} />}
         {FIELDS.map(({ name, label, inputMode }) => {
           const withLookup = isAdd && name === "isbn";
           return (
@@ -222,6 +278,7 @@ export function BookFormDialog({
               {withLookup && (
                 <IsbnLookupStatus
                   status={lookup.status}
+                  notice={isbnNotice}
                   onRetry={() => {
                     runLookup({ retry: true });
                   }}

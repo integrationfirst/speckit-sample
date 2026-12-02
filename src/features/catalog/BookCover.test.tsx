@@ -66,4 +66,40 @@ describe("BookCover", () => {
     );
     expect(placeholder(container)).toBeNull();
   });
+
+  describe("decorative (005 research R-09)", () => {
+    it("renders the image with an empty alt and the same S url", () => {
+      const { container } = render(
+        <BookCover coverId={123} title="Refactoring" size="small" decorative />,
+      );
+
+      const img = container.querySelector("img");
+      expect(img).not.toBeNull();
+      expect(img).toHaveAttribute("alt", "");
+      expect(img).toHaveAttribute("src", coverUrl(123, "S"));
+      expect(img).toHaveAttribute("loading", "lazy");
+      expect(screen.queryByRole("img", { name: /Cover of/ })).not.toBeInTheDocument();
+    });
+
+    it("edge case Cover fails to load: an error swaps to the aria-hidden placeholder", () => {
+      const { container } = render(
+        <BookCover coverId={123} title="Refactoring" size="small" decorative />,
+      );
+      const img = container.querySelector("img");
+      if (img === null) {
+        throw new Error("no image");
+      }
+
+      fireEvent.error(img);
+
+      expect(container.querySelector("img")).toBeNull();
+      expect(placeholder(container)).not.toBeNull();
+    });
+
+    it("without decorative the alt text is unchanged", () => {
+      render(<BookCover coverId={123} title="Refactoring" size="small" decorative={false} />);
+
+      expect(screen.getByRole("img", { name: "Cover of Refactoring" })).toBeInTheDocument();
+    });
+  });
 });

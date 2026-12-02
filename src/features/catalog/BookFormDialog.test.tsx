@@ -1,16 +1,26 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import cleanCode from "../../../tests/fixtures/open-library/clean-code.json";
 import fullDetails from "../../../tests/fixtures/open-library/full-details.json";
 import notFound from "../../../tests/fixtures/open-library/not-found.json";
+import refactoring from "../../../tests/fixtures/open-library/refactoring.json";
+import searchRefactoring from "../../../tests/fixtures/open-library/search-refactoring.json";
 import sparse from "../../../tests/fixtures/open-library/sparse.json";
 import { lookupUrl } from "../../catalog/openLibrary";
+import { parseSearchBody, searchOpenLibrary } from "../../catalog/openLibrarySearch";
 import { SAMPLE_BOOKS } from "../../catalog/sampleBooks";
 import type { Book } from "../../catalog/types";
 import { LOOKUP_MESSAGES } from "../../catalog/useIsbnLookup";
 import { MESSAGES } from "../../catalog/validation";
 import { BookFormDialog } from "./BookFormDialog";
+
+// Only the "Search Open Library" block calls the search; every other block
+// leaves the panel closed. The parser stays real (research R-11).
+vi.mock("../../catalog/openLibrarySearch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../catalog/openLibrarySearch")>()),
+  searchOpenLibrary: vi.fn(),
+}));
 
 function renderAdd() {
   const onSave = vi.fn();
@@ -660,5 +670,291 @@ describe("ISBN lookup", () => {
 
     expect(screen.queryByRole("button", { name: LOOKUP })).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("Search Open Library", () => {
+  const SEARCH = "Search Open Library";
+  const YEAR = "Publication year (optional)";
+  const NOTICE = "This book has no ISBN on Open Library. Enter the ISBN by hand.";
+  const REFACTORING = /^Refactoring /;
+  const NO_ISBN = /^Working Effectively with Legacy Code/;
+  const ISBN10_ONLY = /^Clean Code/;
+  const SEARCH_RESULTS = parseSearchBody(searchRefactoring);
+
+  const REFACTORING_FIELDS = {
+    title: "Refactoring",
+    author: "Martin Fowler, Kent Beck",
+    isbn: "9780201485677",
+    year: 1999,
+    copies: 1,
+  };
+  const REFACTORING_EXTRAS = {
+    publisher: "Addison-Wesley",
+    publishDate: "1999",
+    pages: 431,
+    url: "https://openlibrary.org/books/OL7342547M",
+  };
+
+  beforeEach(() => {
+    vi.mocked(searchOpenLibrary).mockReset();
+    vi.mocked(searchOpenLibrary).mockImplementation(() => Promise.resolve(SEARCH_RESULTS));
+  });
+
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  function answerWith(body: unknown) {
+    return vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() => Promise.resolve(jsonResponse(body)));
+  }
+
+  function renderForm(books: readonly Book[] = []) {
+    const onSave = vi.fn();
+    render(<BookFormDialog books={books} onSave={onSave} onCancel={vi.fn()} />);
+    return { onSave };
+  }
+
+  function region() {
+    return screen.getByRole("region", { name: SEARCH });
+  }
+
+  /** The ISBN field's status line, not the search panel's (plan risk 4). */
+  function isbnStatus(): HTMLElement {
+    const panel = screen.queryByRole("region", { name: SEARCH });
+    const found = screen.getAllByRole("status").find((el) => panel?.contains(el) !== true);
+    if (found === undefined) {
+      throw new Error("no ISBN status line");
+    }
+    return found;
+  }
+
+  async function expectIsbnStatus(text: string) {
+    await waitFor(() => {
+      expect(isbnStatus()).toHaveTextContent(text);
+    });
+  }
+
+  let searches = 0;
+
+  /**
+   * Opens the panel if needed, types a fresh query, lets the 400 ms pause pass
+   * on fake timers, then picks the result whose name matches `name`. Real
+   * timers are back on before the pick so the lookup runs as usual.
+   */
+  async function pick(name: RegExp) {
+    vi.useFakeTimers();
+    if (screen.queryByRole("region", { name: SEARCH }) === null) {
+      fireEvent.click(screen.getByRole("button", { name: SEARCH }));
+    }
+    searches += 1;
+    fireEvent.change(within(region()).getByRole("textbox", { name: "Title or author" }), {
+      target: { value: `refactoring ${String(searches)}` },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      await Promise.resolve();
+    });
+    vi.useRealTimers();
+    fireEvent.click(within(region()).getByRole("button", { name }));
+  }
+
+  it("AS1 the add form offers Search Open Library; the edit form does not", () => {
+    renderForm();
+
+    const toggle = screen.getByRole("button", { name: SEARCH });
+    expect(toggle.compareDocumentPosition(field("Title")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field("Title")).toHaveFocus();
+  });
+
+  it("AS1 the edit form has no Search Open Library", () => {
+    const book = SAMPLE_BOOKS[0];
+    if (book === undefined) {
+      throw new Error("sample books changed");
+    }
+    render(<BookFormDialog book={book} books={SAMPLE_BOOKS} onSave={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: SEARCH })).not.toBeInTheDocument();
+  });
+
+  it("AS6 AS13 picking a result fills Title, Author, ISBN-13 and the edition year, keeping the chosen Title and Author", async () => {
+    const spy = answerWith(refactoring);
+    renderForm();
+
+    await pick(REFACTORING);
+
+    expect(field("Title")).toHaveValue("Refactoring");
+    expect(field("Author")).toHaveValue("Martin Fowler, Kent Beck");
+    expect(field("ISBN")).toHaveValue("9780201485677");
+    expect(field("Title")).toHaveFocus();
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
+    expect(field(YEAR)).toHaveValue("1999");
+    expect(field("Title")).toHaveValue("Refactoring");
+    expect(field("Author")).toHaveValue("Martin Fowler, Kent Beck");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]?.[0]).toBe(lookupUrl("9780201485677"));
+  });
+
+  it("AS7 a result with only ISBN-10 fills and looks up the ISBN-10", async () => {
+    const spy = answerWith(notFound);
+    renderForm();
+
+    await pick(ISBN10_ONLY);
+
+    expect(field("ISBN")).toHaveValue("0132350882");
+    await expectIsbnStatus(LOOKUP_MESSAGES.notFound);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]?.[0]).toBe(lookupUrl("0132350882"));
+  });
+
+  it("AS8 picking never calls onSave; Save passes the filled fields and edition extras", async () => {
+    answerWith(refactoring);
+    const { onSave } = renderForm();
+
+    await pick(REFACTORING);
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
+    expect(onSave).not.toHaveBeenCalled();
+
+    save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]).toEqual([REFACTORING_FIELDS, REFACTORING_EXTRAS]);
+  });
+
+  it("AS9 AS13 a result with no ISBN fills Title and Author, clears ISBN, shows the notice and sends no lookup", async () => {
+    const spy = answerWith(refactoring);
+    renderForm();
+    type("ISBN", "9780132350884");
+
+    await pick(NO_ISBN);
+
+    expect(field("Title")).toHaveValue("Working Effectively with Legacy Code");
+    expect(field("Author")).toHaveValue("Michael C. Feathers");
+    expect(field("ISBN")).toHaveValue("");
+    expect(isbnStatus()).toHaveTextContent(NOTICE);
+    expect(field("ISBN")).toHaveFocus();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("AS9 editing the ISBN clears the notice", async () => {
+    renderForm();
+    await pick(NO_ISBN);
+
+    type("ISBN", "9");
+
+    expect(isbnStatus()).toHaveTextContent(/^$/);
+  });
+
+  it("AS9 picking another result clears the notice", async () => {
+    answerWith(refactoring);
+    renderForm();
+    await pick(NO_ISBN);
+
+    await pick(REFACTORING);
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
+  });
+
+  it("edge case a pick replaces Title, Author and ISBN and never Copies", async () => {
+    answerWith(refactoring);
+    renderForm();
+    type("Title", "Typed title");
+    type("Author", "Typed author");
+    type("ISBN", "9780132350884");
+    type("Copies", "3");
+
+    await pick(REFACTORING);
+
+    expect(field("Title")).toHaveValue("Refactoring");
+    expect(field("Author")).toHaveValue("Martin Fowler, Kent Beck");
+    expect(field("ISBN")).toHaveValue("9780201485677");
+    expect(field("Copies")).toHaveValue("3");
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
+    expect(field("Copies")).toHaveValue("3");
+  });
+
+  it("edge case the chosen Title, Author and ISBN stay when the lookup finds nothing", async () => {
+    answerWith(notFound);
+    renderForm();
+
+    await pick(REFACTORING);
+
+    await expectIsbnStatus(LOOKUP_MESSAGES.notFound);
+    expect(field("Title")).toHaveValue("Refactoring");
+    expect(field("Author")).toHaveValue("Martin Fowler, Kent Beck");
+    expect(field("ISBN")).toHaveValue("9780201485677");
+    expect(field(YEAR)).toHaveValue("");
+  });
+
+  it("edge case the chosen values stay when the lookup fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    renderForm();
+
+    await pick(REFACTORING);
+
+    await expectIsbnStatus(LOOKUP_MESSAGES.unreachable);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(field("Title")).toHaveValue("Refactoring");
+    expect(field("ISBN")).toHaveValue("9780201485677");
+  });
+
+  it("edge case picking while a lookup is in flight never applies the older answer", async () => {
+    const releases: ((response: Response) => void)[] = [];
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          releases.push(resolve);
+        }),
+    );
+    renderForm();
+    await pick(REFACTORING);
+    expect(isbnStatus()).toHaveTextContent(LOOKUP_MESSAGES.loading);
+
+    await pick(/^Design Patterns/);
+
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(spy.mock.calls[1]?.[0]).toBe(lookupUrl("9780201633610"));
+    await act(async () => {
+      releases[0]?.(jsonResponse(refactoring));
+      releases[1]?.(jsonResponse(notFound));
+      await Promise.resolve();
+    });
+    await expectIsbnStatus(LOOKUP_MESSAGES.notFound);
+    expect(field("Title")).toHaveValue("Design Patterns");
+    expect(field("ISBN")).toHaveValue("9780201633610");
+    expect(field(YEAR)).toHaveValue("");
+  });
+
+  it("edge case a picked ISBN already in the catalog is blocked on Save", async () => {
+    answerWith(refactoring);
+    const existing: Book = { id: "b1", ...REFACTORING_FIELDS };
+    const { onSave } = renderForm([existing]);
+
+    await pick(REFACTORING);
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
+    save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(field("ISBN")).toHaveAccessibleDescription(MESSAGES.isbnDuplicate);
+  });
+
+  it("after a failed Save, a pick re-validates Title, Author and ISBN", async () => {
+    answerWith(refactoring);
+    renderForm();
+    save();
+    expect(field("Title")).toHaveAttribute("aria-invalid", "true");
+
+    await pick(REFACTORING);
+
+    expect(field("Title")).not.toHaveAttribute("aria-invalid");
+    expect(field("Author")).not.toHaveAttribute("aria-invalid");
+    expect(field("ISBN")).not.toHaveAttribute("aria-invalid");
+    await expectIsbnStatus(LOOKUP_MESSAGES.filled);
   });
 });

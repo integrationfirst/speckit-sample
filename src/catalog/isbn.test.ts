@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidIsbn, normalizeIsbn } from "./isbn";
+import { isValidIsbn, isValidIsbn10, isValidIsbn13, normalizeIsbn } from "./isbn";
 
 describe("normalizeIsbn", () => {
   it("removes hyphens and spaces", () => {
@@ -42,5 +42,36 @@ describe("isValidIsbn", () => {
     ["97801346a5991", "letters"],
   ])("rejects %s (%s)", (isbn) => {
     expect(isValidIsbn(isbn)).toBe(false);
+  });
+});
+
+describe("isValidIsbn13 (research R-04)", () => {
+  it("accepts a normalised ISBN-13 with a correct check digit", () => {
+    expect(isValidIsbn13("9780201485677")).toBe(true);
+  });
+
+  it.each([
+    ["9780201485678", "bad check digit"],
+    ["0201485672", "a valid ISBN-10"],
+    ["978020148567", "12 digits"],
+    ["97802014856770", "14 digits"],
+    ["978-0-201-48567-7", "not normalised"],
+  ])("rejects %s (%s)", (isbn) => {
+    expect(isValidIsbn13(isbn)).toBe(false);
+  });
+});
+
+describe("isValidIsbn10 (research R-04)", () => {
+  it.each([["0201485672"], ["080442957X"]])("accepts %s", (isbn) => {
+    expect(isValidIsbn10(isbn)).toBe(true);
+  });
+
+  it.each([
+    ["0201485673", "bad check digit"],
+    ["9780201485677", "a valid ISBN-13"],
+    ["020148567", "9 digits"],
+    ["02014856722", "11 digits"],
+  ])("rejects %s (%s)", (isbn) => {
+    expect(isValidIsbn10(isbn)).toBe(false);
   });
 });
