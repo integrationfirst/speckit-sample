@@ -3,8 +3,8 @@
   "specName": "004-book-cover-details",
   "branch": "004-book-cover-details",
   "selectedAt": "2026-12-02T03:04:35.632Z",
-  "currentStep": "implement",
-  "status": "implemented",
+  "currentStep": "converge",
+  "status": "completed",
   "history": [
     {
       "step": "specify",
@@ -309,8 +309,53 @@
       "kind": "complete",
       "by": "extension",
       "at": "2026-12-02T03:51:04.849Z"
+    },
+    {
+      "step": "converge",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T04:06:44.066Z"
+    },
+    {
+      "step": "converge",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T04:09:21.915Z"
     }
   ],
   "telemetryInstanceId": "e7988a05-8914-42fd-9850-ea8aafba965f",
-  "currentTask": "T031"
+  "currentTask": null,
+  "workingBranch": "main",
+  "convergeStartedAt": "2026-12-02T04:06:44.200Z",
+  "convergePasses": [
+    {
+      "startedAt": "2026-12-02T04:06:44.320Z",
+      "by": "extension",
+      "finishedAt": "2026-12-02T04:09:22.100Z",
+      "added": [],
+      "completed": true
+    }
+  ],
+  "concerns": [
+    {
+      "note": "finished, unverified",
+      "step": "implement"
+    }
+  ],
+  "verified": [
+    {
+      "what": "typecheck + lint + build",
+      "result": "passed"
+    },
+    {
+      "what": "unit tests (vitest)",
+      "result": "331/331 passed"
+    },
+    {
+      "what": "e2e tests (playwright)",
+      "result": "44/44 passed, incl. catalog-details.spec.ts"
+    }
+  ]
 }
