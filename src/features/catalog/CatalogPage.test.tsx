@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import cleanCode from "../../../tests/fixtures/open-library/clean-code.json";
+import fullDetails from "../../../tests/fixtures/open-library/full-details.json";
 import { STORAGE_KEY } from "../../catalog/storage";
 import { MESSAGES } from "../../catalog/validation";
 import { CatalogPage } from "./CatalogPage";
@@ -153,6 +154,14 @@ describe("CatalogPage: add", () => {
         isbn: "9780132350884",
         year: 2008,
         copies: 3,
+        // Story #17 AS1: a looked-up book also keeps its Open Library extras.
+        openLibrary: {
+          subtitle: "a handbook of agile software craftsmanship",
+          publisher: "Prentice Hall",
+          publishDate: "2008",
+          pages: 431,
+          url: "https://openlibrary.org/books/OL22853304M",
+        },
       },
     ]);
     expect(screen.getByText("Added “Clean Code”.")).toBeInTheDocument();
@@ -330,6 +339,115 @@ describe("CatalogPage: edit", () => {
 
     expect(listedTitles()).toEqual(SORTED_SAMPLE_TITLES);
     expect(screen.getByRole("button", { name: "Edit Refactoring" })).toHaveFocus();
+  });
+});
+
+function openDetails(title: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Details for ${title}` }));
+  return screen.getByRole("dialog", { name: title });
+}
+
+describe("CatalogPage: details", () => {
+  it("AS11 Details opens the dialog with focus on Close; Close returns focus to the Details button", () => {
+    render(<CatalogPage />);
+
+    const dialog = openDetails("Refactoring");
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details for Refactoring" })).toHaveFocus();
+  });
+
+  it("AS11 Escape closes the details and returns focus to the Details button", () => {
+    render(<CatalogPage />);
+    const dialog = openDetails("Refactoring");
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details for Refactoring" })).toHaveFocus();
+  });
+
+  it("opening and closing Details does not write to storage", () => {
+    render(<CatalogPage />);
+    const dialog = openDetails("Clean Code");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("AS8 the list credit follows the search: hidden when the only book with a cover is filtered out", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        books: [
+          {
+            id: "c",
+            title: "Covered",
+            author: "A",
+            isbn: "9780132350884",
+            year: null,
+            copies: 1,
+            openLibrary: { coverId: 5 },
+          },
+          {
+            id: "h",
+            title: "Hand Made",
+            author: "B",
+            isbn: "9780134685991",
+            year: null,
+            copies: 1,
+          },
+        ],
+      }),
+    );
+    render(<CatalogPage />);
+    expect(screen.getByRole("link", { name: "Data from Open Library" })).toBeInTheDocument();
+
+    search("hand");
+
+    expect(listedTitles()).toEqual(["Hand Made"]);
+    expect(
+      screen.queryByRole("link", { name: "Data from Open Library" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("FR-003 after lookup and save, editing copies keeps the cover and the details", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, books: [] }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(fullDetails), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    render(<CatalogPage />);
+    openAddForm();
+    fill({ ISBN: "9780132350884" });
+    fireEvent.click(screen.getByRole("button", { name: "Look up on Open Library" }));
+    expect(
+      await screen.findByText("Details filled in from Open Library"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("img", { name: "Cover of Clean Code" })).toBeInTheDocument();
+
+    openEditForm("Clean Code");
+    fill({ Copies: "5" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("img", { name: "Cover of Clean Code" })).toBeInTheDocument();
+    const dialog = openDetails("Clean Code");
+    expect(within(dialog).getByText("A Handbook of Agile Software Craftsmanship")).toBeInTheDocument();
+    expect(within(dialog).getByText("Prentice Hall, Pearson Education")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "View on Open Library" })).toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
+      version: number;
+      books: { copies: number; openLibrary?: { coverId?: number } }[];
+    };
+    expect(stored.version).toBe(2);
+    expect(stored.books[0]?.copies).toBe(5);
+    expect(stored.books[0]?.openLibrary?.coverId).toBe(8065615);
   });
 });
 

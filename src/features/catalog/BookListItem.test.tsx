@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { coverUrl } from "../../catalog/openLibrary";
 import type { Book } from "../../catalog/types";
 import { BookListItem } from "./BookListItem";
 import { noopActions } from "./testActions";
@@ -59,6 +60,71 @@ describe("BookListItem", () => {
     fireEvent.click(edit);
 
     expect(actions.onEdit).toHaveBeenCalledWith(BOOK.id);
+  });
+
+  it("AS2 a book with a cover id shows its small cover", () => {
+    renderItem({ ...BOOK, openLibrary: { coverId: 42 } });
+
+    expect(screen.getByRole("img", { name: "Cover of Effective Java" })).toHaveAttribute(
+      "src",
+      coverUrl(42, "S"),
+    );
+  });
+
+  it("AS5 a hand-entered book shows the placeholder and no image", () => {
+    renderItem();
+    const item = screen.getByRole("listitem");
+
+    expect(item.querySelector("img")).toBeNull();
+    expect(item.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("AS3 has a Details button first, then Edit and Remove", () => {
+    renderItem();
+
+    expect(
+      within(screen.getByRole("listitem"))
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Details for Effective Java", "Edit Effective Java", "Remove Effective Java"]);
+  });
+
+  it("AS3 the Details button shows Details and requests the book's details", () => {
+    const actions = renderItem();
+    const details = screen.getByRole("button", { name: "Details for Effective Java" });
+
+    expect(details).toHaveTextContent(/^Details$/);
+    fireEvent.click(details);
+
+    expect(actions.onDetails).toHaveBeenCalledWith(BOOK.id);
+  });
+
+  it("registers the Details button for focus return", () => {
+    const actions = renderItem();
+
+    expect(actions.buttonRef).toHaveBeenCalledWith(
+      "details",
+      BOOK.id,
+      screen.getByRole("button", { name: "Details for Effective Java" }),
+    );
+  });
+
+  it("does not show the extra details in the list item", () => {
+    renderItem({
+      ...BOOK,
+      openLibrary: {
+        subtitle: "A Subtitle",
+        publisher: "A Publisher",
+        pages: 412,
+        subjects: ["A Subject"],
+        coverId: 42,
+      },
+    });
+
+    expect(screen.queryByText("A Subtitle")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Publisher")).not.toBeInTheDocument();
+    expect(screen.queryByText("412")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Subject")).not.toBeInTheDocument();
   });
 
   it("US5-AS1 has a Remove button named after the book that requests removing it", () => {

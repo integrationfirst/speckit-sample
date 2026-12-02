@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { normalizeIsbn } from "./isbn";
 import { SAMPLE_BOOKS } from "./sampleBooks";
-import { STORAGE_KEY, isBook, loadCatalog, saveCatalog } from "./storage";
-import type { Book } from "./types";
+import {
+  STORAGE_KEY,
+  isBook,
+  isOpenLibraryDetails,
+  loadCatalog,
+  saveCatalog,
+} from "./storage";
+import type { Book, OpenLibraryDetails } from "./types";
 
 class MemoryStorage implements Storage {
   private readonly data = new Map<string, string>();
@@ -88,7 +94,7 @@ describe("loadCatalog", () => {
     ["invalid JSON", "{oops"],
     ["a bare array", JSON.stringify([VALID_BOOK])],
     ["null", "null"],
-    ["an unknown version", envelope([VALID_BOOK], 2)],
+    ["an unknown version", envelope([VALID_BOOK], 3)],
     ["a non-array books field", envelope({ 0: VALID_BOOK })],
     ["duplicate ids", envelope([VALID_BOOK, { ...VALID_BOOK, isbn: "0-201-63361-2" }])],
   ])("US1-AS4 returns unreadable for %s", (_label, raw) => {
@@ -124,16 +130,150 @@ describe("loadCatalog", () => {
   });
 });
 
+const FULL_EXTRAS: OpenLibraryDetails = {
+  subtitle: "A Handbook of Agile Software Craftsmanship",
+  publisher: "Prentice Hall, Pearson Education",
+  publishDate: "July 2008",
+  pages: 431,
+  subjects: ["Agile", "Software", "Reliability", "Engineering", "Quality"],
+  coverId: 8065615,
+  url: "https://openlibrary.org/books/OL22853304M",
+};
+
+const LOOKED_UP_BOOK: Book = { ...VALID_BOOK, openLibrary: FULL_EXTRAS };
+
+/** A version 2 envelope whose one book has FULL_EXTRAS with some fields replaced. */
+function withExtras(override: Record<string, unknown>): string {
+  return envelope([{ ...VALID_BOOK, openLibrary: { ...FULL_EXTRAS, ...override } }], 2);
+}
+
+describe("loadCatalog: version 2 and the version 1 upgrade", () => {
+  it("AS4 round-trips openLibrary in a version 2 envelope", () => {
+    const storage = new MemoryStorage();
+
+    saveCatalog([LOOKED_UP_BOOK], storage);
+
+    expect(loadCatalog(storage)).toEqual({ state: "stored", books: [LOOKED_UP_BOOK] });
+  });
+
+  it("AS9 reads a version 1 envelope with every book intact and no openLibrary", () => {
+    const other = { ...VALID_BOOK, id: "b2", isbn: "0-201-63361-2", year: null };
+    const storage = storageWith(
+      envelope([{ ...VALID_BOOK, openLibrary: FULL_EXTRAS }, other], 1),
+    );
+
+    const loaded = loadCatalog(storage);
+
+    expect(loaded).toEqual({ state: "stored", books: [VALID_BOOK, other] });
+    if (loaded.state === "stored") {
+      expect(loaded.books[0]).not.toHaveProperty("openLibrary");
+    }
+  });
+
+  it("AS9 loading never writes, so a version 1 envelope stays as it was", () => {
+    const raw = envelope([VALID_BOOK], 1);
+    const storage = storageWith(raw);
+
+    loadCatalog(storage);
+
+    expect(storage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("loads a version 2 book without openLibrary", () => {
+    const loaded = loadCatalog(storageWith(envelope([VALID_BOOK], 2)));
+
+    expect(loaded).toEqual({ state: "stored", books: [VALID_BOOK] });
+    if (loaded.state === "stored") {
+      expect(loaded.books[0]).not.toHaveProperty("openLibrary");
+    }
+  });
+
+  it("reads openLibrary: {} as absent", () => {
+    const loaded = loadCatalog(
+      storageWith(envelope([{ ...VALID_BOOK, openLibrary: {} }], 2)),
+    );
+
+    expect(loaded).toEqual({ state: "stored", books: [VALID_BOOK] });
+    if (loaded.state === "stored") {
+      expect(loaded.books[0]).not.toHaveProperty("openLibrary");
+    }
+  });
+
+  it("drops unknown properties inside openLibrary and on the book", () => {
+    const loaded = loadCatalog(
+      storageWith(
+        envelope(
+          [{ ...VALID_BOOK, extra: 1, openLibrary: { ...FULL_EXTRAS, image: "data:…" } }],
+          2,
+        ),
+      ),
+    );
+
+    expect(loaded).toEqual({ state: "stored", books: [LOOKED_UP_BOOK] });
+  });
+
+  it.each([
+    ["version 3", envelope([LOOKED_UP_BOOK], 3)],
+    ["url on another host", withExtras({ url: "https://example.com/books/OL1M" })],
+    ["url javascript:", withExtras({ url: "javascript:alert(1)" })],
+    ["url to a work", withExtras({ url: "https://openlibrary.org/works/OL1W" })],
+    ["coverId 0", withExtras({ coverId: 0 })],
+    ["coverId 1.5", withExtras({ coverId: 1.5 })],
+    ["coverId as a string", withExtras({ coverId: "8065615" })],
+    ["6 subjects", withExtras({ subjects: ["a", "b", "c", "d", "e", "f"] })],
+    ["no subjects", withExtras({ subjects: [] })],
+    ["a blank subject", withExtras({ subjects: ["a", " "] })],
+    ['pages "431"', withExtras({ pages: "431" })],
+    ["pages 0", withExtras({ pages: 0 })],
+    ["a blank subtitle", withExtras({ subtitle: "  " })],
+    ["a non-string publisher", withExtras({ publisher: 5 })],
+    ["a blank publishDate", withExtras({ publishDate: "" })],
+    ["a non-object openLibrary", envelope([{ ...VALID_BOOK, openLibrary: "x" }], 2)],
+    ["an array openLibrary", envelope([{ ...VALID_BOOK, openLibrary: [] }], 2)],
+    ["a null openLibrary", envelope([{ ...VALID_BOOK, openLibrary: null }], 2)],
+  ])("edge case Unreadable stored data: %s → unreadable", (_label, raw) => {
+    expect(loadCatalog(storageWith(raw))).toEqual({ state: "unreadable" });
+  });
+});
+
+describe("isOpenLibraryDetails", () => {
+  it("accepts full and partial details", () => {
+    expect(isOpenLibraryDetails(FULL_EXTRAS)).toBe(true);
+    expect(isOpenLibraryDetails({ url: "https://openlibrary.org/books/OL1M" })).toBe(true);
+    expect(isOpenLibraryDetails({ coverId: 1 })).toBe(true);
+  });
+
+  it("rejects non-objects and values that could reach href or src unchecked", () => {
+    expect(isOpenLibraryDetails(null)).toBe(false);
+    expect(isOpenLibraryDetails("x")).toBe(false);
+    expect(isOpenLibraryDetails({ url: "javascript:alert(1)" })).toBe(false);
+    expect(isOpenLibraryDetails({ url: "https://openlibrary.org/books/OL1M/x" })).toBe(false);
+    expect(isOpenLibraryDetails({ coverId: -1 })).toBe(false);
+    expect(isOpenLibraryDetails({ coverId: Number.MAX_SAFE_INTEGER + 1 })).toBe(false);
+  });
+});
+
 describe("saveCatalog", () => {
-  it("writes a version 1 envelope under the catalog key", () => {
+  it("AS10 writes a version 2 envelope under the catalog key", () => {
     const storage = new MemoryStorage();
 
     saveCatalog([VALID_BOOK], storage);
 
     expect(JSON.parse(storage.getItem(STORAGE_KEY) ?? "")).toEqual({
-      version: 1,
+      version: 2,
       books: [VALID_BOOK],
     });
+  });
+
+  it("edge case Image storage: the stored envelope holds the cover id only, no image data", () => {
+    const storage = new MemoryStorage();
+
+    saveCatalog([LOOKED_UP_BOOK], storage);
+
+    const raw = storage.getItem(STORAGE_KEY) ?? "";
+    expect(JSON.parse(raw)).toEqual({ version: 2, books: [LOOKED_UP_BOOK] });
+    expect(raw).toContain('"coverId":8065615');
+    expect(raw).not.toMatch(/data:image|covers\.openlibrary\.org|base64/);
   });
 
   it("does not throw when storage cannot be written", () => {

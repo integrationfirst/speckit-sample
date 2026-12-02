@@ -6,6 +6,7 @@ import type {
   BookField,
   BookFields,
   BookFormValues,
+  OpenLibraryDetails,
   ValidationErrors,
 } from "../../catalog/types";
 import { useIsbnLookup } from "../../catalog/useIsbnLookup";
@@ -29,7 +30,8 @@ interface BookFormDialogProps {
   book?: Book | undefined;
   /** Every book in the catalog, for the duplicate-ISBN rule. */
   books: readonly Book[];
-  onSave: (fields: BookFields) => void;
+  /** Add mode also passes the extras of the last lookup, unless the ISBN was edited since (FR-002). */
+  onSave: (fields: BookFields, openLibrary?: OpenLibraryDetails) => void;
   onCancel: () => void;
 }
 
@@ -82,6 +84,8 @@ export function BookFormDialog({
   const inputs = useRef<Partial<Record<BookField, HTMLInputElement | null>>>({});
   const isAdd = book === undefined;
   const lookup = useIsbnLookup();
+  // Extras from the last successful lookup (data-model.md "Add-form lookup state").
+  const [lookedUp, setLookedUp] = useState<OpenLibraryDetails | undefined>(undefined);
   const lookupButtonRef = useRef<HTMLButtonElement>(null);
   // Read by the lookup's async callback, which may outlive the render that started it.
   const submittedRef = useRef(false);
@@ -118,11 +122,13 @@ export function BookFormDialog({
     }
     if (field === "isbn") {
       lookup.cancel(); // FR-013: an answer for the old ISBN is never applied.
+      setLookedUp(undefined); // FR-002: extras belong to the ISBN that was looked up.
     }
   }
 
-  function applyLookup(details: LookupDetails) {
+  function applyLookup(details: LookupDetails, openLibrary: OpenLibraryDetails | undefined) {
     setValues((current) => ({ ...current, ...details }));
+    setLookedUp(openLibrary);
     if (submittedRef.current) {
       const ctx = context();
       setErrors((current) => {
@@ -169,7 +175,11 @@ export function BookFormDialog({
           submittedRef.current = true;
           const result = validateBookInput(values, context());
           if (result.ok) {
-            onSave(result.value);
+            if (isAdd && lookedUp !== undefined) {
+              onSave(result.value, lookedUp);
+            } else {
+              onSave(result.value);
+            }
             return;
           }
           setErrors(result.errors);

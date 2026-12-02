@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { filterBooks, sortBooks } from "../../catalog/catalog";
-import type { BookFields } from "../../catalog/types";
+import type { BookFields, OpenLibraryDetails } from "../../catalog/types";
 import { useCatalog } from "../../catalog/useCatalog";
+import { BookDetailsDialog } from "./BookDetailsDialog";
 import { BookFormDialog } from "./BookFormDialog";
 import { ConfirmRemoveDialog } from "./ConfirmRemoveDialog";
 import { BookList } from "./BookList";
@@ -13,6 +14,7 @@ import { SearchField } from "./SearchField";
 type DialogState =
   | null
   | { kind: "add" }
+  | { kind: "details"; bookId: string }
   | { kind: "edit"; bookId: string }
   | { kind: "remove"; bookId: string };
 
@@ -63,13 +65,16 @@ export function CatalogPage() {
     setDialog(null);
   }
 
-  function handleAdd(fields: BookFields) {
-    const book = addBook(fields);
+  function handleAdd(fields: BookFields, openLibrary?: OpenLibraryDetails) {
+    const book = addBook(fields, openLibrary);
     setAnnouncement(`Added “${book.title}”.`);
     closeDialog({ kind: "add-button" });
   }
 
   const actions: BookItemActions = {
+    onDetails: (bookId) => {
+      setDialog({ kind: "details", bookId });
+    },
     onEdit: (bookId) => {
       setDialog({ kind: "edit", bookId });
     },
@@ -92,6 +97,7 @@ export function CatalogPage() {
       : books.find((book) => book.id === dialog.bookId);
   const editingBook = dialog?.kind === "edit" ? dialogBook : undefined;
   const removingBook = dialog?.kind === "remove" ? dialogBook : undefined;
+  const detailsBook = dialog?.kind === "details" ? dialogBook : undefined;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -150,6 +156,14 @@ export function CatalogPage() {
           }}
           onCancel={() => {
             closeDialog({ kind: "edit", bookId: editingBook.id });
+          }}
+        />
+      )}
+      {detailsBook !== undefined && (
+        <BookDetailsDialog
+          book={detailsBook}
+          onClose={() => {
+            closeDialog({ kind: "details", bookId: detailsBook.id });
           }}
         />
       )}

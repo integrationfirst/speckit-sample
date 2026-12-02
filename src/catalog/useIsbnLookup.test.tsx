@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import cleanCode from "../../tests/fixtures/open-library/clean-code.json";
-import type { LookupDetails } from "./openLibrary";
+import fullDetails from "../../tests/fixtures/open-library/full-details.json";
+import { toOpenLibraryDetails, type LookupDetails } from "./openLibrary";
 import { LOOKUP_MESSAGES, useIsbnLookup } from "./useIsbnLookup";
 
 const CLEAN_CODE: LookupDetails = {
@@ -9,6 +10,9 @@ const CLEAN_CODE: LookupDetails = {
   author: "Robert C. Martin",
   year: "2008",
 };
+
+/** Whatever the parser yields for clean-code.json; its exact values are pinned in openLibrary.test.ts. */
+const CLEAN_CODE_EXTRAS = toOpenLibraryDetails(cleanCode["ISBN:9780132350884"]);
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -60,7 +64,37 @@ describe("useIsbnLookup", () => {
       expect(result.current.status).toBe("filled");
     });
     expect(onFound).toHaveBeenCalledTimes(1);
-    expect(onFound).toHaveBeenCalledWith(CLEAN_CODE);
+    expect(onFound).toHaveBeenCalledWith(CLEAN_CODE, CLEAN_CODE_EXTRAS);
+  });
+
+  it("AS1 onFound receives openLibrary as its second argument", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(fullDetails));
+    const onFound = vi.fn();
+    const { result } = renderHook(() => useIsbnLookup());
+
+    act(() => {
+      result.current.start("9780132350884", onFound);
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("filled");
+    });
+    expect(onFound).toHaveBeenCalledTimes(1);
+    expect(onFound).toHaveBeenCalledWith(CLEAN_CODE, {
+      subtitle: "A Handbook of Agile Software Craftsmanship",
+      publisher: "Prentice Hall, Pearson Education",
+      publishDate: "July 2008",
+      pages: 431,
+      subjects: [
+        "Agile software development",
+        "Computer software",
+        "Reliability",
+        "Software engineering",
+        "Quality control",
+      ],
+      coverId: 8065615,
+      url: "https://openlibrary.org/books/OL22853304M",
+    });
   });
 
   it("AS5 goes loading → not-found without calling onFound", async () => {
@@ -161,7 +195,7 @@ describe("useIsbnLookup", () => {
       expect(result.current.status).toBe("filled");
     });
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(onFound).toHaveBeenCalledWith(CLEAN_CODE);
+    expect(onFound).toHaveBeenCalledWith(CLEAN_CODE, CLEAN_CODE_EXTRAS);
   });
 
   it("FR-013 cancel() while loading aborts, returns to idle and never calls onFound", async () => {

@@ -10,6 +10,16 @@ export interface SeedBook {
   isbn: string;
   year: number | null;
   copies: number;
+  /** data-model.md `Book.openLibrary` (version 2 only). */
+  openLibrary?: {
+    subtitle?: string;
+    publisher?: string;
+    publishDate?: string;
+    pages?: number;
+    subjects?: string[];
+    coverId?: number;
+    url?: string;
+  };
 }
 
 /** Stores a raw string under the catalog key before the app loads. */
@@ -32,6 +42,27 @@ export async function seedCatalog(
   books: readonly SeedBook[],
 ): Promise<void> {
   await seedRaw(page, JSON.stringify({ version: 1, books }));
+}
+
+/** Stores a version 2 catalog envelope (books may carry `openLibrary`) before the app loads. */
+export async function seedCatalogV2(
+  page: Page,
+  books: readonly SeedBook[],
+): Promise<void> {
+  await seedRaw(page, JSON.stringify({ version: 2, books }));
+}
+
+/** The stored catalog envelope, parsed, or `null` when nothing is stored. */
+export async function readStored(
+  page: Page,
+): Promise<{ version: unknown; books: SeedBook[] } | null> {
+  const raw = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    STORAGE_KEY,
+  );
+  return raw === null
+    ? null
+    : (JSON.parse(raw) as { version: unknown; books: SeedBook[] });
 }
 
 /** Returns a check-digit-valid ISBN-13 derived from n. */
