@@ -6,7 +6,8 @@ export type FixtureName =
   | "not-found"
   | "many-authors"
   | "sparse"
-  | "text-date";
+  | "text-date"
+  | "full-details";
 
 /** Reads a recorded Open Library answer from tests/fixtures/open-library/. */
 export function fixture(name: FixtureName): unknown {

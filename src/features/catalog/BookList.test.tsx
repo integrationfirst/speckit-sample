@@ -25,6 +25,53 @@ describe("BookList", () => {
     expect(items[1]).toHaveTextContent("Alpha");
   });
 
+  it("AS8 shows the credit once, after the list, when a shown book has a cover", () => {
+    render(
+      <BookList
+        books={[
+          { ...book("1", "Zeta"), openLibrary: { coverId: 1 } },
+          { ...book("2", "Alpha"), openLibrary: { coverId: 2 } },
+          book("3", "Hand"),
+        ]}
+        totalCount={3}
+        query=""
+        actions={noopActions()}
+      />,
+    );
+
+    const credits = screen.getAllByRole("link", { name: "Data from Open Library" });
+    expect(credits).toHaveLength(1);
+    expect(credits[0]).toHaveAttribute("href", "https://openlibrary.org/");
+    const list = screen.getByRole("list");
+    expect(
+      list.compareDocumentPosition(credits[0] as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(list).not.toContainElement(credits[0] ?? null);
+  });
+
+  it("AS8 shows no credit when no shown book has a cover", () => {
+    render(
+      <BookList
+        books={[book("1", "Hand"), { ...book("2", "Extras only"), openLibrary: { pages: 10 } }]}
+        totalCount={3}
+        query="a"
+        actions={noopActions()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("link", { name: "Data from Open Library" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("AS8 shows no credit when the only book with a cover is filtered out", () => {
+    render(<BookList books={[]} totalCount={1} query="zzz" actions={noopActions()} />);
+
+    expect(
+      screen.queryByRole("link", { name: "Data from Open Library" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("US1-AS3 shows the empty-catalog message and no list when there are no books", () => {
     render(<BookList books={[]} totalCount={0} query="" actions={noopActions()} />);
 

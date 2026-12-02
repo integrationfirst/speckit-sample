@@ -1,0 +1,36 @@
+{
+  "ISBN:9780132350884": {
+    "url": "https://openlibrary.org/books/OL22853304M/Clean_code",
+    "key": "/books/OL22853304M",
+    "title": "Clean Code",
+    "subtitle": "A Handbook of Agile Software Craftsmanship",
+    "authors": [
+      {
+        "url": "https://openlibrary.org/authors/OL216228A/Robert_C._Martin",
+        "name": "Robert C. Martin"
+      }
+    ],
+    "number_of_pages": 431,
+    "identifiers": {
+      "isbn_10": ["0132350882"],
+      "isbn_13": ["9780132350884"]
+    },
+    "publishers": [{ "name": "Prentice Hall" }, { "name": "Pearson Education" }],
+    "publish_places": [{ "name": "Upper Saddle River, NJ" }],
+    "publish_date": "July 2008",
+    "subjects": [
+      { "name": "Agile software development", "url": "https://openlibrary.org/subjects/agile_software_development" },
+      { "name": "Computer software", "url": "https://openlibrary.org/subjects/computer_software" },
+      { "name": "Reliability", "url": "https://openlibrary.org/subjects/reliability" },
+      { "name": "Software engineering", "url": "https://openlibrary.org/subjects/software_engineering" },
+      { "name": "Quality control", "url": "https://openlibrary.org/subjects/quality_control" },
+      { "name": "Programming", "url": "https://openlibrary.org/subjects/programming" },
+      { "name": "Refactoring", "url": "https://openlibrary.org/subjects/refactoring" }
+    ],
+    "cover": {
+      "small": "https://covers.openlibrary.org/b/id/8065615-S.jpg",
+      "medium": "https://covers.openlibrary.org/b/id/8065615-M.jpg",
+      "large": "https://covers.openlibrary.org/b/id/8065615-L.jpg"
+    }
+  }
+}

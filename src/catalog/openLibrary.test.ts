@@ -1,17 +1,48 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import cleanCode from "../../tests/fixtures/open-library/clean-code.json";
+import fullDetails from "../../tests/fixtures/open-library/full-details.json";
 import manyAuthors from "../../tests/fixtures/open-library/many-authors.json";
 import notFound from "../../tests/fixtures/open-library/not-found.json";
 import sparse from "../../tests/fixtures/open-library/sparse.json";
 import textDate from "../../tests/fixtures/open-library/text-date.json";
 import {
+  COVERS_ORIGIN,
   LOOKUP_TIMEOUT_MS,
+  coverUrl,
   firstYear,
   lookupIsbn,
   lookupUrl,
   toLookupDetails,
+  toOpenLibraryDetails,
   type LookupOutcome,
 } from "./openLibrary";
+import type { OpenLibraryDetails } from "./types";
+
+/** data-model.md "OpenLibraryDetails" for full-details.json (research R-02). */
+const FULL_DETAILS: OpenLibraryDetails = {
+  subtitle: "A Handbook of Agile Software Craftsmanship",
+  publisher: "Prentice Hall, Pearson Education",
+  publishDate: "July 2008",
+  pages: 431,
+  subjects: [
+    "Agile software development",
+    "Computer software",
+    "Reliability",
+    "Software engineering",
+    "Quality control",
+  ],
+  coverId: 8065615,
+  url: "https://openlibrary.org/books/OL22853304M",
+};
+
+/** What clean-code.json (003) yields: no subjects and no cover. */
+const CLEAN_CODE_DETAILS: OpenLibraryDetails = {
+  subtitle: "a handbook of agile software craftsmanship",
+  publisher: "Prentice Hall",
+  publishDate: "2008",
+  pages: 431,
+  url: "https://openlibrary.org/books/OL22853304M",
+};
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -86,7 +117,163 @@ describe("toLookupDetails", () => {
   });
 });
 
+describe("toOpenLibraryDetails", () => {
+  const FULL_ENTRY = fullDetails["ISBN:9780132350884"];
+
+  /** The full record with some fields replaced (or removed with `undefined`). */
+  function fullWith(override: Record<string, unknown>): Record<string, unknown> {
+    const entry: Record<string, unknown> = { ...FULL_ENTRY, ...override };
+    for (const [key, value] of Object.entries(override)) {
+      if (value === undefined) {
+        delete entry[key];
+      }
+    }
+    return entry;
+  }
+
+  it("AS1 maps full-details.json to every extra detail", () => {
+    expect(toOpenLibraryDetails(FULL_ENTRY)).toEqual(FULL_DETAILS);
+  });
+
+  it("edge case More than five subjects: keeps the first 5 in order", () => {
+    expect(FULL_ENTRY.subjects).toHaveLength(7);
+    expect(toOpenLibraryDetails(FULL_ENTRY)?.subjects).toEqual(
+      FULL_ENTRY.subjects.slice(0, 5).map((s) => s.name),
+    );
+  });
+
+  it("edge case Missing extra fields: sparse.json yields only the url", () => {
+    expect(toOpenLibraryDetails(sparse["ISBN:080442957X"])).toEqual({
+      url: "https://openlibrary.org/books/OL0000002M",
+    });
+  });
+
+  it("trims values and skips blank or wrongly typed names", () => {
+    expect(
+      toOpenLibraryDetails({
+        subtitle: "  Sub  ",
+        publishers: [{ name: " A " }, { name: "" }, { name: 3 }, "x", null, { name: "B" }],
+        publish_date: "  July 2008 ",
+        subjects: [{ name: "  " }, { name: 7 }, { name: " One " }, "two", { name: "Two" }],
+      }),
+    ).toEqual({
+      subtitle: "Sub",
+      publisher: "A, B",
+      publishDate: "July 2008",
+      subjects: ["One", "Two"],
+    });
+  });
+
+  it.each([
+    ["subtitle: 5", { subtitle: 5 }, "subtitle"],
+    ["subtitle blank", { subtitle: "   " }, "subtitle"],
+    ['number_of_pages: "431"', { number_of_pages: "431" }, "pages"],
+    ["number_of_pages: 0", { number_of_pages: 0 }, "pages"],
+    ["number_of_pages: 1.5", { number_of_pages: 1.5 }, "pages"],
+    ['publishers: "x"', { publishers: "x" }, "publisher"],
+    ["publishers with blank names", { publishers: [{ name: " " }, { name: "" }] }, "publisher"],
+    ["publish_date: 2008", { publish_date: 2008 }, "publishDate"],
+    ["subjects with non-string names", { subjects: [{ name: 1 }, { name: null }] }, "subjects"],
+    ["subjects: {}", { subjects: {} }, "subjects"],
+  ] as const)(
+    "edge case Missing extra fields: %s is left out, never empty or null",
+    (_label, override, field) => {
+      const details = toOpenLibraryDetails(fullWith(override));
+
+      expect(details).toBeDefined();
+      expect(details).not.toHaveProperty(field);
+    },
+  );
+
+  it("edge case No cover in record: no cover → no coverId", () => {
+    expect(toOpenLibraryDetails(fullWith({ cover: undefined }))).not.toHaveProperty(
+      "coverId",
+    );
+  });
+
+  it.each([
+    ["another host", "https://example.com/b/id/8065615-M.jpg"],
+    ["http:", "http://covers.openlibrary.org/b/id/8065615-M.jpg"],
+    ["a non-numeric id", "https://covers.openlibrary.org/b/id/abc-M.jpg"],
+    ["an id of 0", "https://covers.openlibrary.org/b/id/0-M.jpg"],
+    ["an ISBN cover", "https://covers.openlibrary.org/b/isbn/9780132350884-M.jpg"],
+    ["a suffix", "https://covers.openlibrary.org/b/id/8065615-M.jpg?x=1"],
+  ])("edge case No cover in record: a cover URL on %s gives no coverId", (_label, url) => {
+    expect(
+      toOpenLibraryDetails(fullWith({ cover: { small: url, medium: url, large: url } })),
+    ).not.toHaveProperty("coverId");
+  });
+
+  it("prefers cover.medium over small over large", () => {
+    const url = (id: number, size: string) =>
+      `https://covers.openlibrary.org/b/id/${String(id)}-${size}.jpg`;
+
+    expect(
+      toOpenLibraryDetails({
+        cover: { small: url(2, "S"), medium: url(1, "M"), large: url(3, "L") },
+      }),
+    ).toEqual({ coverId: 1 });
+    expect(
+      toOpenLibraryDetails({ cover: { small: url(2, "S"), large: url(3, "L") } }),
+    ).toEqual({ coverId: 2 });
+    expect(toOpenLibraryDetails({ cover: { large: url(3, "L") } })).toEqual({ coverId: 3 });
+    expect(
+      toOpenLibraryDetails({
+        cover: { medium: "https://example.com/x.jpg", large: url(3, "L") },
+      }),
+    ).toEqual({ coverId: 3 });
+  });
+
+  it.each([
+    "/works/OL1W",
+    "javascript:alert(1)",
+    "/books/OL1",
+    "/books/OL1M/extra",
+    "https://openlibrary.org/books/OL1M",
+    "/books/OLxM",
+  ])("a key %j that is not /books/OL…M gives no url", (key) => {
+    expect(toOpenLibraryDetails(fullWith({ key }))).not.toHaveProperty("url");
+  });
+
+  it("returns undefined when the record yields nothing", () => {
+    expect(toOpenLibraryDetails({})).toBeUndefined();
+    expect(toOpenLibraryDetails({ title: "Only a title", key: 5 })).toBeUndefined();
+  });
+
+  it.each([null, "text", 42, ["array"], undefined])(
+    "returns undefined for a non-object entry %j and never throws",
+    (entry) => {
+      expect(toOpenLibraryDetails(entry)).toBeUndefined();
+    },
+  );
+});
+
+describe("coverUrl", () => {
+  it("builds the Covers API URL by id with default=false (R-03)", () => {
+    expect(coverUrl(123, "S")).toBe(
+      "https://covers.openlibrary.org/b/id/123-S.jpg?default=false",
+    );
+    expect(coverUrl(123, "M")).toBe(
+      "https://covers.openlibrary.org/b/id/123-M.jpg?default=false",
+    );
+    expect(COVERS_ORIGIN).toBe("https://covers.openlibrary.org");
+  });
+});
+
 describe("lookupIsbn", () => {
+  it("AS1 found includes openLibrary for full-details.json, still with one request", async () => {
+    const fetchFn = answering(jsonResponse(fullDetails));
+
+    const outcome = await lookupIsbn("9780132350884", { fetchFn });
+
+    expect(outcome).toEqual({
+      kind: "found",
+      details: { title: "Clean Code", author: "Robert C. Martin", year: "2008" },
+      openLibrary: FULL_DETAILS,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it("AS1 resolves found for clean-code.json with one request and JSON Accept header", async () => {
     const fetchFn = answering(jsonResponse(cleanCode));
 
@@ -95,6 +282,7 @@ describe("lookupIsbn", () => {
     expect(outcome).toEqual({
       kind: "found",
       details: { title: "Clean Code", author: "Robert C. Martin", year: "2008" },
+      openLibrary: CLEAN_CODE_DETAILS,
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url, init] = fetchFn.mock.calls[0] ?? [];
@@ -123,6 +311,7 @@ describe("lookupIsbn", () => {
     expect(outcome).toEqual({
       kind: "found",
       details: { title: "A Record With Only A Title", author: "", year: "" },
+      openLibrary: { url: "https://openlibrary.org/books/OL0000002M" },
     });
   });
 
@@ -134,6 +323,10 @@ describe("lookupIsbn", () => {
     expect(outcome).toEqual({
       kind: "found",
       details: { title: "A Book Dated In Words", author: "Dated Author", year: "2008" },
+      openLibrary: {
+        publishDate: "July 2008",
+        url: "https://openlibrary.org/books/OL0000003M",
+      },
     });
   });
 

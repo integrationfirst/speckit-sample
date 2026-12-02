@@ -3,8 +3,8 @@
   "specName": "004-book-cover-details",
   "branch": "004-book-cover-details",
   "selectedAt": "2026-12-02T03:04:35.632Z",
-  "currentStep": "tasks",
-  "status": "ready-to-implement",
+  "currentStep": "implement",
+  "status": "implementing",
   "history": [
     {
       "step": "specify",
@@ -47,6 +47,13 @@
       "kind": "complete",
       "by": "extension",
       "at": "2026-12-02T03:26:28.887Z"
+    },
+    {
+      "step": "implement",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T03:31:12.389Z"
     }
   ],
   "telemetryInstanceId": "e7988a05-8914-42fd-9850-ea8aafba965f"

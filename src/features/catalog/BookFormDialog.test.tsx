@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import cleanCode from "../../../tests/fixtures/open-library/clean-code.json";
+import fullDetails from "../../../tests/fixtures/open-library/full-details.json";
 import notFound from "../../../tests/fixtures/open-library/not-found.json";
 import sparse from "../../../tests/fixtures/open-library/sparse.json";
 import { lookupUrl } from "../../catalog/openLibrary";
@@ -566,6 +567,86 @@ describe("ISBN lookup", () => {
     expect(field("Title")).not.toHaveAttribute("aria-invalid");
     expect(field("Author")).not.toHaveAttribute("aria-invalid");
     expect(screen.queryByText(MESSAGES.title)).not.toBeInTheDocument();
+  });
+
+  const FULL_EXTRAS = {
+    subtitle: "A Handbook of Agile Software Craftsmanship",
+    publisher: "Prentice Hall, Pearson Education",
+    publishDate: "July 2008",
+    pages: 431,
+    subjects: [
+      "Agile software development",
+      "Computer software",
+      "Reliability",
+      "Software engineering",
+      "Quality control",
+    ],
+    coverId: 8065615,
+    url: "https://openlibrary.org/books/OL22853304M",
+  };
+
+  const CLEAN_CODE_FIELDS = {
+    title: "Clean Code",
+    author: "Robert C. Martin",
+    isbn: "9780132350884",
+    year: 2008,
+    copies: 1,
+  };
+
+  it("AS1 Save after a lookup passes the extras to onSave", async () => {
+    answerWith(fullDetails);
+    const { onSave } = renderLookup();
+    type("ISBN", "9780132350884");
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]).toEqual([CLEAN_CODE_FIELDS, FULL_EXTRAS]);
+  });
+
+  it.each([
+    ["a different ISBN", "978-0-13-235088-4"],
+    ["the same ISBN retyped", "9780132350884"],
+  ])(
+    "FR-002 editing the ISBN after a lookup (%s) saves no extras",
+    async (_label, isbn) => {
+      answerWith(fullDetails);
+      const { onSave } = renderLookup();
+      type("ISBN", "9780132350884");
+      lookUp();
+      await expectStatus(LOOKUP_MESSAGES.filled);
+
+      type("ISBN", "978013235088");
+      type("ISBN", isbn);
+      save();
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave.mock.calls[0]).toEqual([{ ...CLEAN_CODE_FIELDS, isbn }]);
+    },
+  );
+
+  it("a hand-typed add with no lookup saves no extras", () => {
+    const { onSave } = renderLookup();
+    type("Title", "Clean Code");
+    type("Author", "Robert C. Martin");
+    type("ISBN", "9780132350884");
+    type(YEAR, "2008");
+
+    save();
+
+    expect(onSave.mock.calls[0]).toEqual([CLEAN_CODE_FIELDS]);
+  });
+
+  it("Edit mode never passes extras to onSave", () => {
+    const onSave = vi.fn();
+    const book: Book = { id: "b1", ...CLEAN_CODE_FIELDS, openLibrary: FULL_EXTRAS };
+    render(<BookFormDialog book={book} books={[book]} onSave={onSave} onCancel={vi.fn()} />);
+
+    save();
+
+    expect(onSave.mock.calls[0]).toEqual([CLEAN_CODE_FIELDS]);
   });
 
   it("the Edit dialog has no lookup button", () => {
