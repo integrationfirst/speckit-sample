@@ -43,7 +43,8 @@ export type LookupOutcome =
 const TIMED_OUT = Symbol("timed out");
 const CALLER_ABORTED = Symbol("caller aborted");
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** True for a plain (non-array, non-null) object. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

@@ -42,14 +42,16 @@ const STATUS_TEXT: Record<LookupStatus, string> = {
 interface IsbnLookupStatusProps {
   status: LookupStatus;
   onRetry: () => void;
+  /** Guidance shown in the same region while no lookup is running (005 research R-07). */
+  notice?: string | undefined;
 }
 
 /** Always-mounted polite live region plus Try again when unreachable (research R-07). */
-export function IsbnLookupStatus({ status, onRetry }: IsbnLookupStatusProps) {
+export function IsbnLookupStatus({ status, onRetry, notice }: IsbnLookupStatusProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p role="status" className="min-w-0 text-sm break-words text-slate-900">
-        {STATUS_TEXT[status]}
+        {status === "idle" ? (notice ?? "") : STATUS_TEXT[status]}
       </p>
       {status === "unreachable" && (
         <button type="button" className={buttonStyles.secondary} onClick={onRetry}>
