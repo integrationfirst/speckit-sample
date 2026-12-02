@@ -1,0 +1,86 @@
+{
+  "numFound": 1234,
+  "docs": [
+    {
+      "key": "/works/OL3424926W",
+      "title": "Refactoring",
+      "author_name": ["Martin Fowler", "Kent Beck"],
+      "first_publish_year": 1999,
+      "isbn": ["0201485672", "9780201485677"],
+      "cover_i": 8091016
+    },
+    {
+      "key": "/works/OL17618370W",
+      "title": "Clean Code",
+      "author_name": ["Robert C. Martin"],
+      "first_publish_year": 2008,
+      "isbn": ["0132350882", "080442957X"],
+      "cover_i": 8065615
+    },
+    {
+      "key": "/works/OL3913284W",
+      "title": "Working Effectively with Legacy Code",
+      "author_name": ["Michael C. Feathers"],
+      "first_publish_year": 2004,
+      "cover_i": 1234567
+    },
+    {
+      "key": "/works/OL2690138W",
+      "title": "Patterns of Enterprise Application Architecture",
+      "author_name": ["Martin Fowler"],
+      "first_publish_year": 2002,
+      "isbn": ["123", "9780201485678"],
+      "cover_i": 2345678
+    },
+    {
+      "key": "/works/OL1234567W",
+      "title": "Anonymous Notes on Software Design",
+      "first_publish_year": 1999,
+      "isbn": ["9780321127426"],
+      "cover_i": 3456789
+    },
+    {
+      "key": "/works/OL2345678W",
+      "title": "Domain-Driven Design",
+      "author_name": ["Eric Evans"],
+      "isbn": ["9780321125217"],
+      "cover_i": 4567890
+    },
+    {
+      "key": "/works/OL3456789W",
+      "title": "Extreme Programming Explained",
+      "author_name": ["Kent Beck"],
+      "first_publish_year": 1999,
+      "isbn": ["9780321278654"]
+    },
+    {
+      "key": "/works/OL4567890W",
+      "title": "Design Patterns",
+      "author_name": ["Erich Gamma", "Richard Helm", "Ralph Johnson"],
+      "first_publish_year": 1994,
+      "isbn": ["9780201633610"],
+      "cover_i": 5678901
+    },
+    {
+      "key": "/works/OL5678901W",
+      "title": "Supercalifragilisticexpialidociousrefactoringstrategiesforenterpriseapplications and Other Unreasonably Long Words: A Comprehensive Field Guide to Incrementally Improving Legacy Systems Without Breaking Them",
+      "author_name": [
+        "Bartholomew Maximilian Featherstonehaugh-Cholmondeley",
+        "Wolfgangamadeusmozartandfriendsincorporated Smith",
+        "Anastasia Konstantinovna Rimsky-Korsakova",
+        "Hubert Blaine Wolfeschlegelsteinhausenbergerdorff"
+      ],
+      "first_publish_year": 2010,
+      "isbn": ["9780131177055"],
+      "cover_i": 6789012
+    },
+    {
+      "key": "/works/OL6789012W",
+      "title": "Test Driven Development: By Example",
+      "author_name": ["Kent Beck"],
+      "first_publish_year": 2002,
+      "isbn": ["9780321146533"],
+      "cover_i": 7890123
+    }
+  ]
+}

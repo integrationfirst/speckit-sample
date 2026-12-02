@@ -7,7 +7,10 @@ export type FixtureName =
   | "many-authors"
   | "sparse"
   | "text-date"
-  | "full-details";
+  | "full-details"
+  | "search-refactoring"
+  | "search-empty"
+  | "refactoring";
 
 /** Reads a recorded Open Library answer from tests/fixtures/open-library/. */
 export function fixture(name: FixtureName): unknown {
@@ -48,4 +51,49 @@ export async function mockOpenLibrary(
     await handler(route, count);
   });
   return { calls: () => count };
+}
+
+/** Answers, aborts or never answers one routed request; `call` counts from 1 per path. */
+export type RouteHandler = (route: Route, call: number) => Promise<void> | void;
+
+/**
+ * Intercepts every request to Open Library and dispatches by path (research
+ * R-11): `/search.json` → `search`, `/api/books` → `books`. Any other path, or
+ * a path whose handler is missing, is aborted, so a test can never reach the
+ * real service.
+ */
+export async function mockOpenLibraryRoutes(
+  page: Page,
+  handlers: { search?: RouteHandler; books?: RouteHandler },
+): Promise<{ searchCalls: () => number; bookCalls: () => number; searchUrls: () => string[] }> {
+  const urls: string[] = [];
+  let bookCount = 0;
+  await page.route("https://openlibrary.org/**", async (route) => {
+    const url = route.request().url();
+    const { pathname } = new URL(url);
+    if (pathname === "/search.json") {
+      urls.push(url);
+      if (handlers.search === undefined) {
+        await route.abort();
+        return;
+      }
+      await handlers.search(route, urls.length);
+      return;
+    }
+    if (pathname === "/api/books") {
+      bookCount += 1;
+      if (handlers.books === undefined) {
+        await route.abort();
+        return;
+      }
+      await handlers.books(route, bookCount);
+      return;
+    }
+    await route.abort();
+  });
+  return {
+    searchCalls: () => urls.length,
+    bookCalls: () => bookCount,
+    searchUrls: () => [...urls],
+  };
 }

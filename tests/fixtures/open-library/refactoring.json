@@ -1,0 +1,20 @@
+{
+  "ISBN:9780201485677": {
+    "url": "https://openlibrary.org/books/OL7342547M/Refactoring",
+    "key": "/books/OL7342547M",
+    "title": "Refactoring: Improving the Design of Existing Code",
+    "authors": [
+      {
+        "url": "https://openlibrary.org/authors/OL21311A/Martin_Fowler",
+        "name": "Martin Fowler"
+      }
+    ],
+    "number_of_pages": 431,
+    "identifiers": {
+      "isbn_10": ["0201485672"],
+      "isbn_13": ["9780201485677"]
+    },
+    "publishers": [{ "name": "Addison-Wesley" }],
+    "publish_date": "1999"
+  }
+}
