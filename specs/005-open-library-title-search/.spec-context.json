@@ -3,7 +3,7 @@
   "specName": "Find a Book on Open Library by Title or Author",
   "branch": "main",
   "currentStep": "implement",
-  "status": "implemented",
+  "status": "completed",
   "history": [
     {
       "step": "specify",
@@ -296,5 +296,21 @@
   ],
   "telemetryInstanceId": "2b712b3e-5912-4344-b241-71e9c0c31b8f",
   "workingBranch": "005-open-library-title-search",
-  "currentTask": "T029"
+  "currentTask": null,
+  "concerns": [
+    {
+      "note": "finished, unverified",
+      "step": "implement"
+    }
+  ],
+  "verified": [
+    {
+      "what": "issue-flow test run round 1 on e1fde27 (typecheck, lint, unit, ui)",
+      "result": "all passed"
+    },
+    {
+      "what": "QA and PR review",
+      "result": "IF-qa-r1 approved; PR #27 approved and merged as 41d7887"
+    }
+  ]
 }
