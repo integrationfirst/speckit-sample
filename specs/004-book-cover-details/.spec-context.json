@@ -1,0 +1,53 @@
+{
+  "workflow": "companion",
+  "specName": "004-book-cover-details",
+  "branch": "004-book-cover-details",
+  "selectedAt": "2026-12-02T03:04:35.632Z",
+  "currentStep": "tasks",
+  "status": "ready-to-implement",
+  "history": [
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T03:03:27.339Z"
+    },
+    {
+      "step": "specify",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T03:04:43.863Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T03:13:28.049Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T03:17:39.958Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T03:24:19.765Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T03:26:28.887Z"
+    }
+  ],
+  "telemetryInstanceId": "e7988a05-8914-42fd-9850-ea8aafba965f"
+}
