@@ -174,3 +174,9 @@ The feature has one story, so the MVP is the whole feature. Inside it, each impl
 - Never call the real Open Library from automated tests: Vitest relies on the T001 guard plus per-test stubs; Playwright relies on `mockOpenLibrary`'s abort-by-default route.
 - Use `page.clock` only in the AS7 timeout test; it also fakes `Date`, which the year rule reads (plan risk note).
 - Commit after each green step; do not weaken an existing test to make a new one pass.
+
+---
+
+## Phase 5: Convergence
+
+- [X] T020 [US1] Keep focus in the form when Try again is used: first add failing tests (a `BookFormDialog.test.tsx` case, plus an e2e case in `tests/e2e/catalog-lookup.spec.ts`) that press Try again with the keyboard and assert focus is on the "Look up on Open Library" button while "Looking up…" shows and after the retry ends in "Couldn't reach Open Library." or not-found. Then, in `src/features/catalog/BookFormDialog.tsx`, move focus to the lookup button via `lookupButtonRef` when a retry starts, not only when it ends in `filled`, because the Try again button unmounts as soon as status leaves `unreachable` and focus falls to `<body>`. Per FR-012, US1/AS13 (partial)

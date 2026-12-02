@@ -2,8 +2,8 @@
   "workflow": "speckit",
   "specName": "Look Up a Book by ISBN on Open Library",
   "branch": "main",
-  "currentStep": "implement",
-  "status": "implemented",
+  "currentStep": "converge",
+  "status": "completed",
   "history": [
     {
       "step": "specify",
@@ -212,9 +212,55 @@
       "kind": "complete",
       "by": "extension",
       "at": "2026-12-01T16:59:15.781Z"
+    },
+    {
+      "step": "converge",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-02T02:40:17.752Z"
+    },
+    {
+      "step": "converge",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T02:44:46.793Z"
+    },
+    {
+      "step": "implement",
+      "substep": null,
+      "task": "T020",
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-02T02:52:50.783Z"
     }
   ],
   "telemetryInstanceId": "ce049b00-bed9-4849-9d62-a52ff6b70c05",
-  "workingBranch": "003-isbn-open-library-lookup",
-  "currentTask": "T019"
+  "currentTask": null,
+  "convergeStartedAt": "2026-12-02T02:54:09.960Z",
+  "convergePasses": [
+    {
+      "startedAt": "2026-12-02T02:40:17.988Z",
+      "by": "extension",
+      "finishedAt": "2026-12-02T02:44:46.906Z",
+      "added": [
+        "T020"
+      ]
+    },
+    {
+      "startedAt": "2026-12-02T02:54:10.084Z",
+      "by": "extension",
+      "finishedAt": "2026-12-02T02:54:23.539Z",
+      "added": [],
+      "completed": true
+    }
+  ],
+  "workingBranch": "003-isbn-lookup-retry-focus",
+  "concerns": [
+    {
+      "note": "finished, unverified",
+      "step": "implement"
+    }
+  ]
 }
