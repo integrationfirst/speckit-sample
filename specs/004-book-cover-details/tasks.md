@@ -92,8 +92,8 @@ Single project at the repository root: logic in `src/catalog/`, UI in `src/featu
 
 **Purpose**: Gate and traceability. The live check against the real Open Library and Covers services (quickstart §3–4) is a note for the PR reviewer, not a task, because the automated implement step cannot reach the network.
 
-- [ ] T030 Run the full quality gate from quickstart §1 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0, and `package.json` and `package-lock.json` are unchanged (research R-12)
-- [ ] T031 [P] Replace the "Unit / component" and "E2E" cells of the traceability table in `specs/004-book-cover-details/plan.md` with the final test names from T006–T016, so every scenario AS1–AS13 points to at least one named test (FR-013, constitution Principle II)
+- [X] T030 Run the full quality gate from quickstart §1 (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `npm run build`); every command exits 0, and `package.json` and `package-lock.json` are unchanged (research R-12)
+- [X] T031 [P] Replace the "Unit / component" and "E2E" cells of the traceability table in `specs/004-book-cover-details/plan.md` with the final test names from T006–T016, so every scenario AS1–AS13 points to at least one named test (FR-013, constitution Principle II)
 
 ---
 
