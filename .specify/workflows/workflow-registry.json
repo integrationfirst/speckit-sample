@@ -47,7 +47,7 @@
     },
     "speckit-story-to-pr": {
       "name": "Story to pull request",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "One GitHub story issue (label coding-agent) \u2192 approved spec, plan and tasks \u2192 one tested, QA-approved, reviewed pull request. No Confluence, no new issues.",
       "source": ".specify/workflows/speckit-story-to-pr/workflow.yml",
       "installed_at": "2026-12-01T14:41:38.882788+00:00",
