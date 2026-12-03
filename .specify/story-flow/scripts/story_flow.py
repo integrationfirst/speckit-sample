@@ -25,6 +25,9 @@ Commands (one JSON object on stdout; exit 0 ok, 2 refused, 3 waiting, 1 error):
                                      create (or reuse) the story's worktree from the default
                                      branch, on the temporary branch story/N; copy
                                      .claude/settings.local.json; run `npm ci` there
+  cleanup  --story N [--path P] [--force]
+                                     after the story's PR is merged: remove its worktree and
+                                     delete its local branches (feature branch, story/N)
   worktree-check --story N           refuse unless running inside the story's worktree; print
                                      the spec folder prefix (the story number, 3+ digits)
   branch  --story N                  rename the worktree's story/N branch to the feature branch
@@ -38,8 +41,8 @@ Commands (one JSON object on stdout; exit 0 ok, 2 refused, 3 waiting, 1 error):
                                      default branch, label in-review
 
 `worktree-check`, `branch`, `start` and `open-pr` run only from a workflow shell step
-(ISSUE_FLOW_STEP=1), like the issue-flow CLI. `run` and `worktree` are for people, from the
-main checkout.
+(ISSUE_FLOW_STEP=1), like the issue-flow CLI. `run`, `worktree` and `cleanup` are for people,
+from the main checkout.
 """
 from __future__ import annotations
 
@@ -205,6 +208,62 @@ def run(args, root: Path) -> dict:
     sys.stderr.flush()
     os.chdir(out["path"])
     os.execvp(argv[0], argv)
+
+
+# -- cleanup
+def cleanup(args, root: Path) -> dict:
+    """Remove a story's worktree and its local branches once its PR is merged. Not a workflow
+    step: the run's own state lives in the worktree, and the run ends at PR approval, before
+    the merge. Refuses (unless --force) when the PR is not merged or the worktree has
+    uncommitted changes to tracked files."""
+    try:
+        if _is_linked_worktree(root):
+            raise Refusal("run this from the main checkout, not from a worktree")
+        top = Path(git(["rev-parse", "--show-toplevel"], root).strip())
+        path = (Path(args.path).expanduser().resolve() if args.path
+                else top.parent / f"{top.name}-story-{args.story}")
+        existing = _worktrees(top)
+        if path not in existing and path.exists():
+            raise Refusal(f"{path} is not a worktree of this repository; remove it by hand")
+        tmp = _story_branch(args.story)
+        branch = existing.get(path, "")
+        # Only ever touch this story's own branches: story/N or <NNN>-<short-name>.
+        if path in existing and branch != tmp and not branch.startswith(
+                f"{_feature_prefix(args.story)}-"):
+            raise Refusal(f"{path} is on '{branch or 'a detached HEAD'}', not on '{tmp}' or a "
+                          f"'{_feature_prefix(args.story)}-' feature branch; remove it by hand")
+        feature = branch if branch and branch != tmp else ""
+        if path in existing and not args.force:
+            dirty = git(["status", "--porcelain", "--untracked-files=no"], path).strip()
+            if dirty:
+                raise Refusal(f"{path} has uncommitted changes (--force discards them): "
+                              + "; ".join(dirty.splitlines()))
+        pr = None
+        if feature and not args.force:
+            ctx = if_cli.Context(top)
+            prs = json.loads(ctx.gh.runner(["pr", "list", "--repo", ctx.config.repo,
+                                            "--head", feature, "--state", "all",
+                                            "--json", "number,state"]) or "[]")
+            merged = [x for x in prs if x.get("state") == "MERGED"]
+            if not merged:
+                states = ", ".join(f"#{x['number']} {x['state'].lower()}" for x in prs) or "none"
+                raise Refusal(f"no merged PR for '{feature}' (PRs: {states}); merge it first, "
+                              "or --force to remove the worktree anyway")
+            pr = merged[0]["number"]
+        removed = False
+        if path in existing:
+            git(["worktree", "remove", *(["--force"] if args.force else []), str(path)], top)
+            removed = True
+        git(["worktree", "prune"], top)
+        deleted = []
+        for b in dict.fromkeys(x for x in (feature, tmp) if x):
+            if _branch_exists(top, b):
+                git(["branch", "-D", b], top)   # -D: a squash-merged branch is not "merged"
+                deleted.append(b)
+    except subprocess.CalledProcessError as e:
+        raise Refusal(f"git failed: {(e.stderr or '').strip()}") from e
+    return {"story": args.story, "path": str(path), "removed": removed,
+            "deleted_branches": deleted, "pr": pr}
 
 
 # -- worktree-check
@@ -408,7 +467,8 @@ def open_pr(args, root: Path) -> dict:
     return {"story": args.story, "pr": pr, "url": url, "created": created}
 
 
-COMMANDS = {"run": run, "worktree": worktree, "worktree-check": worktree_check,
+COMMANDS = {"run": run, "worktree": worktree, "cleanup": cleanup,
+            "worktree-check": worktree_check,
             "branch": branch, "request": request, "start": start, "open-pr": open_pr}
 
 
@@ -421,10 +481,14 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--story", type=int, required=True)
         if name == "request":
             sp.add_argument("--stage", required=True, choices=sorted(STAGE_ARTIFACTS))
-        if name in ("run", "worktree"):
+        if name in ("run", "worktree", "cleanup"):
             sp.add_argument("--path", default=None,
                             help="worktree path (default: ../<repo>-story-<N>)")
+        if name in ("run", "worktree"):
             sp.add_argument("--no-install", action="store_true", help="skip npm ci")
+        if name == "cleanup":
+            sp.add_argument("--force", action="store_true",
+                            help="skip the merged-PR and uncommitted-changes checks")
         if name == "run":
             sp.add_argument("--integration", default=None)
             sp.add_argument("--dry-run", action="store_true")

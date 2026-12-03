@@ -32,7 +32,10 @@ workflow:
 #   .specify/story-flow/bin/story-flow.sh run --story <N>
 # which creates the worktree from the default branch and runs this workflow inside it.
 # Resume from the worktree: cd ../<repo>-story-<N> && specify workflow resume <run-id>.
-# The worktree_check step refuses a run started anywhere else.
+# The worktree_check step refuses a run started anywhere else. After the PR is merged,
+# remove the worktree and its branches from the main checkout with
+#   .specify/story-flow/bin/story-flow.sh cleanup --story <N>
+# (not a step: the run's state lives in the worktree, and the run ends at PR approval).
 
 requires:
   speckit_version: ">=1.4.0"
