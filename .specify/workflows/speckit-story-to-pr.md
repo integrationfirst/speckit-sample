@@ -1,20 +1,37 @@
 # Story to Pull Request Workflow
 
-`speckit-story-to-pr` (v0.1.0) is a project-local Spec Kit workflow. It takes **one** GitHub story issue to an approved spec, plan and task list, then to **one** tested, QA-approved and reviewed pull request. It is the single-story version of [`issue-to-pr`](issue-to-pr-workflow.md). It writes no Confluence pages and creates no GitHub issues.
+`speckit-story-to-pr` (v0.2.0) is a project-local Spec Kit workflow. It takes **one** GitHub story issue to an approved spec, plan and task list, then to **one** tested, QA-approved and reviewed pull request. It is the single-story version of [`issue-to-pr`](issue-to-pr-workflow.md). It writes no Confluence pages and creates no GitHub issues. Each run happens in the story's own git worktree, so the main checkout is never switched or modified, and several stories can run side by side.
 
 - **Definitions:** `.specify/workflows/speckit-story-to-pr/workflow.yml` and the approval sub-workflow `.specify/workflows/speckit-story-stage/workflow.yml`
-- **Helper:** `.specify/story-flow/bin/story-flow.sh`, a project script for `branch`, `request`, `start` and `open-pr`
+- **Helper:** `.specify/story-flow/bin/story-flow.sh`, a project script for `run`, `worktree`, `worktree-check`, `branch`, `request`, `start` and `open-pr`
 - **Reused unchanged:** the `issue-flow` extension's CLI, approver config (`issue-flow-config.yml`), test suites and `speckit.issue-flow.fix`
-- **Run state:** `.specify/workflows/runs/<run-id>/` (engine) and `.specify/issue-flow/<story>/` (story issue number)
+- **Worktree:** `../<repo>-story-<story>` (for example `../speckit-sample-story-42`). Its branch starts as `story/<story>` and is renamed to the spec folder name after `specify`.
+- **Spec folder:** `specs/<NNN>-<short-name>`, where `NNN` is the story issue number zero-padded to 3 digits (issue #42 → `specs/042-book-loans`). The workflow doesn't use the next sequential number, because two stories in progress at the same time would get the same one. The `branch` step refuses a folder without this prefix, or a prefix that an older folder on `main` already uses.
+- **Run state:** inside the worktree: `.specify/workflows/runs/<run-id>/` (engine) and `.specify/issue-flow/<story>/` (story issue number)
 
 ## Start, check and resume a run
 
 ```bash
-git switch main && git pull --ff-only                              # start from an up-to-date main
-specify workflow run speckit-story-to-pr --input story=<issue>     # the issue needs the coding-agent label
+# from the main checkout; the issue needs the coding-agent label
+.specify/story-flow/bin/story-flow.sh run --story <issue>          # [--dry-run] [--integration I] [--path P] [--no-install]
+
+cd ../speckit-sample-story-<issue>                                 # every later command runs in the worktree
 specify workflow status <run-id>
 specify workflow resume <run-id>                                   # after an approval or a fix
+
+# after the PR is merged
+git worktree remove ../speckit-sample-story-<issue>
 ```
+
+`story-flow run` does four things:
+1. Fetches `origin/main` and creates the worktree from it on the branch `story/<issue>`. If that fetch fails, it uses the local `main`.
+2. Copies `.claude/settings.local.json`, which isn't tracked but the headless agents need.
+3. Runs `npm ci`, because the test suites need `node_modules`.
+4. Starts `specify workflow run speckit-story-to-pr` inside the worktree.
+
+Running `run` again for the same story reuses the existing worktree. Use `story-flow worktree --story <issue>` to only create the worktree.
+
+The engine runs every step, shell and agent alike, in the directory where the run started, and has no per-step working directory. That is why the worktree has to exist before the run starts and can't be created by a step partway through. The first step, `worktree_check`, refuses a run that was not started inside the story's worktree.
 
 As with `issue-to-pr`, the run never waits in place. A pending approval stops it (exit 3) with a "waiting for ..." message. `resume` re-runs only the step that stopped.
 
@@ -22,9 +39,10 @@ As with `issue-to-pr`, the run never waits in place. A pending approval stops it
 
 ```mermaid
 flowchart TD
-    start(["specify workflow run speckit-story-to-pr<br/>story = issue number"]) --> pull["pull_issue<br/>issue-flow pull-issue"]
+    start(["story-flow run --story N<br/>worktree ../repo-story-N on story/N"]) --> check["worktree_check"]
+    check --> pull["pull_issue<br/>issue-flow pull-issue"]
     pull --> specify["specify<br/>/speckit.specify: ONE user story"]
-    specify --> branch["branch<br/>story-flow: switch to branch = spec folder"]
+    specify --> branch["branch<br/>story-flow: rename story/N → spec folder"]
     branch --> record["record_feature"]
     record --> sSpec[["stage spec"]] --> plan["plan"] --> sPlan[["stage plan"]] --> tasks["tasks"] --> sTasks[["stage tasks"]]
     sTasks --> startS["start<br/>story-flow: commit docs, in-progress label"]
@@ -62,13 +80,15 @@ These come from `issue-flow-config.yml`, the same as for `issue-to-pr`. Every re
 | Input | epic issue | one story issue, which is both the "epic" and its only story |
 | Story issues | created by `create-stories` | none created |
 | Review documents | Confluence page + GitHub comment (publish agent) | GitHub comment with the documents inline (CLI, no agent) |
-| Feature branch | must already exist (known issue) | `branch` step creates it from the spec folder name |
+| Feature branch | must already exist (known issue) | `branch` step renames the worktree's `story/<N>` branch to the spec folder name |
+| Working copy | the main checkout | the story's own worktree `../<repo>-story-<N>` |
 | Branches and PRs | docs on the feature branch, one stacked branch and PR per story | one feature branch, one PR into `main` carrying docs and code |
 | Epic | stays open, gets story sub-issues | not touched; the PR body says `Part of #<parent>` when the story is a sub-issue |
 
 ## Notes
 
-- **Start on `main`.** The `branch` step refuses to run from any other branch, unless that branch is already the story's feature branch.
+- **Start with `story-flow run`, from the main checkout.** `worktree_check` refuses any other place, and `branch` refuses unless the worktree is on `story/<N>` or already on the feature branch. The worktree is created from `main`, so changes to the workflow or `story-flow` only reach a run once they are on `main`.
+- **One worktree per story.** `git worktree remove` it after the PR is merged. Remove the leftover `story/<N>` branch too if a run stopped before `branch`.
 - **State compatibility.** `story-flow start` and `open-pr` write the same keys to `.specify/issue-flow/<story>/stories/<story>/state.json` that issue-flow's own `open-pr` writes: `branch`, `base`, `pr`, `pr_url`, `last_push_at` and `head_sha`. That is why issue-flow `pr-status` and the fix agent work unchanged. Change those keys only together with issue-flow.
 - **Agent steps run headless.** Specify, plan, tasks, implement and fix run in background Claude sessions that can't ask for permission. Every command they need must be allowed, including `python3 .specify/extensions/companion/scripts/...` (the companion tracker's hooks) and `.specify/scripts/bash/...` scripts. Unlike `issue-to-pr`, this workflow needs no Atlassian tools.
 - **Dry run.** `--input dry_run=true` logs every GitHub write instead of making it. Nothing goes to Confluence, so a dry run here has no side effects outside the repository.

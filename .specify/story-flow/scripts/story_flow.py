@@ -12,9 +12,24 @@ writes the same keys to `.specify/issue-flow/<n>/stories/<n>/state.json` that is
 own `open-pr` writes, so issue-flow `pr-status`, `run-tests` and the `speckit.issue-flow.fix`
 agent work unchanged.
 
+Every run happens in its own git worktree, never in the main checkout. The engine runs
+every step (shell and agent) in the directory the run was started from, so `run` creates
+the worktree first and then starts the workflow inside it.
+
 Commands (one JSON object on stdout; exit 0 ok, 2 refused, 3 waiting, 1 error):
-  branch  --story N                  switch to the feature branch named after the spec folder
-                                     that speckit.specify recorded in .specify/feature.json
+  run      --story N [--integration I] [--dry-run] [--path P] [--no-install]
+                                     `worktree`, then start `specify workflow run
+                                     speckit-story-to-pr` inside the worktree (replaces this
+                                     process; the JSON goes to stderr)
+  worktree --story N [--path P] [--no-install]
+                                     create (or reuse) the story's worktree from the default
+                                     branch, on the temporary branch story/N; copy
+                                     .claude/settings.local.json; run `npm ci` there
+  worktree-check --story N           refuse unless running inside the story's worktree; print
+                                     the spec folder prefix (the story number, 3+ digits)
+  branch  --story N                  rename the worktree's story/N branch to the feature branch
+                                     named after the spec folder that speckit.specify recorded
+                                     in .specify/feature.json
   request --story N --stage S        post the spec/plan/tasks approval request on the story
                                      issue via `issue-flow request` (documents inlined; no
                                      Confluence)
@@ -22,8 +37,9 @@ Commands (one JSON object on stdout; exit 0 ok, 2 refused, 3 waiting, 1 error):
   open-pr --story N                  push the feature branch, open or update the PR into the
                                      default branch, label in-review
 
-Every command except `request` changes run state and runs only from a workflow shell step
-(ISSUE_FLOW_STEP=1), like the issue-flow CLI.
+`worktree-check`, `branch`, `start` and `open-pr` run only from a workflow shell step
+(ISSUE_FLOW_STEP=1), like the issue-flow CLI. `run` and `worktree` are for people, from the
+main checkout.
 """
 from __future__ import annotations
 
@@ -31,6 +47,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -49,7 +66,9 @@ STAGE_ARTIFACTS = {
     "plan": ["plan.md", "research.md", "data-model.md", "quickstart.md"],
     "tasks": ["tasks.md"],
 }
-STEP_COMMANDS = {"branch", "start", "open-pr"}
+STEP_COMMANDS = {"worktree-check", "branch", "start", "open-pr"}
+WORKFLOW_ID = "speckit-story-to-pr"
+LOCAL_FILES = [Path(".claude/settings.local.json")]   # untracked, needed by headless agents
 
 
 class Refusal(Exception):
@@ -89,11 +108,133 @@ def _current_branch(root: Path) -> str:
     return git(["rev-parse", "--abbrev-ref", "HEAD"], root).strip()
 
 
+def _feature_prefix(story: int) -> str:
+    """Spec folder / feature branch prefix: the story issue number, zero-padded to 3 digits
+    (#18 -> 018). Issue numbers are unique, so stories worked on in parallel can't collide
+    the way the next free sequential number can."""
+    return f"{story:03d}"
+
+
+def _story_branch(story: int) -> str:
+    """Temporary branch of the story's worktree until the spec folder name is known."""
+    return f"story/{story}"
+
+
+def _is_linked_worktree(root: Path) -> bool:
+    gd = git(["rev-parse", "--path-format=absolute", "--git-dir"], root).strip()
+    cd = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root).strip()
+    return Path(gd).resolve() != Path(cd).resolve()
+
+
+def _worktrees(root: Path) -> dict[Path, str]:
+    """Registered worktrees: path -> branch name ('' when detached)."""
+    out, path = {}, None
+    for line in git(["worktree", "list", "--porcelain"], root).splitlines():
+        if line.startswith("worktree "):
+            path = Path(line[len("worktree "):]).resolve()
+            out[path] = ""
+        elif line.startswith("branch ") and path is not None:
+            out[path] = line[len("branch "):].removeprefix("refs/heads/")
+    return out
+
+
+def _branch_exists(root: Path, name: str) -> bool:
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{name}"],
+                          cwd=root, capture_output=True).returncode == 0
+
+
+# -- worktree
+def worktree(args, root: Path) -> dict:
+    """Create (or reuse) the story's worktree next to the main checkout:
+    ../<repo>-story-<N> on branch story/<N>, from the default branch (origin's copy when it
+    can be fetched). Idempotent: an existing worktree at that path is reused as is."""
+    try:
+        if _is_linked_worktree(root):
+            raise Refusal("run this from the main checkout, not from a worktree")
+        top = Path(git(["rev-parse", "--show-toplevel"], root).strip())
+        path = (Path(args.path).expanduser().resolve() if args.path
+                else top.parent / f"{top.name}-story-{args.story}")
+        existing = _worktrees(top)
+        created = False
+        if path in existing:
+            wt_branch = existing[path]
+        elif path.exists():
+            raise Refusal(f"{path} exists but is not a worktree of this repository")
+        else:
+            default = if_cli.Context(top).config.git.default_branch
+            tmp = _story_branch(args.story)
+            if _branch_exists(top, tmp):
+                git(["worktree", "add", str(path), tmp], top)
+            else:
+                # Prefer the remote's default branch so the run starts up to date.
+                fetched = subprocess.run(["git", "fetch", "--quiet", "origin", default],
+                                         cwd=top, capture_output=True).returncode == 0
+                base = f"origin/{default}" if fetched else default
+                git(["worktree", "add", "--no-track", "-b", tmp, str(path), base], top)
+            wt_branch, created = tmp, True
+    except subprocess.CalledProcessError as e:
+        raise Refusal(f"git failed: {(e.stderr or '').strip()}") from e
+    copied = []
+    for rel in LOCAL_FILES:
+        if (top / rel).is_file() and not (path / rel).exists():
+            (path / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(top / rel, path / rel)
+            copied.append(str(rel))
+    installed = False
+    if (not args.no_install and (path / "package-lock.json").is_file()
+            and not (path / "node_modules").exists()):
+        # The test suites (issue-flow-config.yml) run npm scripts in the worktree.
+        if subprocess.run(["npm", "ci"], cwd=path, stdout=sys.stderr).returncode != 0:
+            raise Refusal(f"npm ci failed in {path}")
+        installed = True
+    return {"story": args.story, "path": str(path), "branch": wt_branch, "created": created,
+            "copied": copied, "installed": installed}
+
+
+# -- run
+def run(args, root: Path) -> dict:
+    """Create the worktree, then replace this process with the workflow run inside it."""
+    out = worktree(args, root)
+    print(json.dumps(out), file=sys.stderr)
+    argv = ["specify", "workflow", "run", WORKFLOW_ID, "--input", f"story={args.story}",
+            "--input", f"dry_run={'true' if args.dry_run else 'false'}"]
+    if args.integration:
+        argv += ["--input", f"integration={args.integration}"]
+    print(f"cd {out['path']} && {' '.join(argv)}", file=sys.stderr)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.chdir(out["path"])
+    os.execvp(argv[0], argv)
+
+
+# -- worktree-check
+def worktree_check(args, root: Path) -> dict:
+    """First workflow step: the run must happen in the story's own worktree, so nothing is
+    written to the main checkout."""
+    try:
+        linked = _is_linked_worktree(root)
+        current = _current_branch(root)
+    except subprocess.CalledProcessError as e:
+        raise Refusal(f"git failed: {(e.stderr or '').strip()}") from e
+    allowed = {_story_branch(args.story)}
+    fb = StateDir(root, args.story).read("state").get("feature_branch")
+    if fb:
+        allowed.add(fb)
+    if not linked or current not in allowed:
+        raise Refusal(f"run this workflow inside story #{args.story}'s worktree (branch "
+                      f"{_story_branch(args.story)}); start it with "
+                      f"`.specify/story-flow/bin/story-flow.sh run --story {args.story}` "
+                      f"from the main checkout (here: branch '{current}', "
+                      f"{'a worktree' if linked else 'the main checkout'})")
+    return {"story": args.story, "path": str(root.resolve()), "branch": current,
+            "feature_prefix": _feature_prefix(args.story)}
+
+
 # -- branch
 def branch(args, root: Path) -> dict:
     """speckit.specify writes the spec folder but creates no branch in this project (no
     branch-creating before_specify hook), and issue-flow `record-feature` needs
-    branch == spec folder name. Create or switch to that branch, carrying the new files."""
+    branch == spec folder name. Rename the worktree's temporary story/<N> branch to it."""
     try:
         data = json.loads((root / FEATURE_JSON).read_text())
     except (OSError, ValueError) as e:
@@ -104,6 +245,10 @@ def branch(args, root: Path) -> dict:
         raise Refusal(f"{FEATURE_JSON} does not point at a new spec folder with spec.md "
                       f"(got {fdir!r}); did the specify step write the spec?")
     name = m.group(1)
+    prefix = _feature_prefix(args.story)
+    if not name.startswith(f"{prefix}-"):
+        raise Refusal(f"the spec folder {fdir} must start with the story number '{prefix}-' "
+                      f"(specs/{prefix}-<short-name>), not a sequential number")
     current = _current_branch(root)
     default = if_cli.Context(root).config.git.default_branch
     # A spec folder that already exists on the default branch belongs to an earlier feature:
@@ -113,17 +258,28 @@ def branch(args, root: Path) -> dict:
     if on_default and current != name:
         raise Refusal(f"{fdir} already exists on '{default}', so the specify step did not write "
                       "a new spec (.specify/feature.json still points at an earlier feature)")
-    exists = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{name}"],
-                            cwd=root, capture_output=True).returncode == 0
+    # An older, sequentially numbered folder may already use this prefix.
+    try:
+        taken = [line.rstrip("/") for line in git(["ls-tree", "--name-only", default,
+                                                   "specs/"], root).splitlines()
+                 if Path(line).name.startswith(f"{prefix}-") and line.rstrip("/") != fdir]
+    except subprocess.CalledProcessError:
+        taken = []
+    if taken:
+        raise Refusal(f"prefix '{prefix}-' is already used on '{default}' by {', '.join(taken)}")
     if current == name:
         return {"branch": name, "feature_dir": fdir, "created": False}
-    if current != default:
-        raise Refusal(f"start the run from '{default}' (currently on '{current}')")
+    tmp = _story_branch(args.story)
+    if current != tmp:
+        raise Refusal(f"expected the worktree branch '{tmp}' (currently on '{current}'); "
+                      f"start the run with `story-flow.sh run --story {args.story}`")
+    if _branch_exists(root, name):
+        raise Refusal(f"branch '{name}' already exists; delete it or finish that feature first")
     try:
-        git(["checkout", name] if exists else ["checkout", "-b", name], root)
+        git(["branch", "-m", tmp, name], root)
     except subprocess.CalledProcessError as e:
-        raise Refusal(f"git checkout failed: {(e.stderr or '').strip()}") from e
-    return {"branch": name, "feature_dir": fdir, "created": not exists}
+        raise Refusal(f"git branch -m failed: {(e.stderr or '').strip()}") from e
+    return {"branch": name, "feature_dir": fdir, "created": True}
 
 
 # -- request
@@ -252,7 +408,8 @@ def open_pr(args, root: Path) -> dict:
     return {"story": args.story, "pr": pr, "url": url, "created": created}
 
 
-COMMANDS = {"branch": branch, "request": request, "start": start, "open-pr": open_pr}
+COMMANDS = {"run": run, "worktree": worktree, "worktree-check": worktree_check,
+            "branch": branch, "request": request, "start": start, "open-pr": open_pr}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -264,6 +421,13 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--story", type=int, required=True)
         if name == "request":
             sp.add_argument("--stage", required=True, choices=sorted(STAGE_ARTIFACTS))
+        if name in ("run", "worktree"):
+            sp.add_argument("--path", default=None,
+                            help="worktree path (default: ../<repo>-story-<N>)")
+            sp.add_argument("--no-install", action="store_true", help="skip npm ci")
+        if name == "run":
+            sp.add_argument("--integration", default=None)
+            sp.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     root = Path(args.root) if args.root else Path.cwd()
     try:
