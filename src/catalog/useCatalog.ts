@@ -27,12 +27,34 @@ export function useCatalog() {
     return book;
   }
 
-  /** Replaces the editable core only; Open Library extras are kept (FR-003). */
-  function updateBook(id: string, fields: BookFields): void {
+  /**
+   * Replaces the editable core of book `id` (019 data-model.md "Extras update"):
+   * `openLibrary` omitted keeps the stored extras (004 FR-003), an object replaces
+   * them as a whole, `null` removes the property. Unknown id → no change, no write.
+   */
+  function updateBook(
+    id: string,
+    fields: BookFields,
+    openLibrary?: OpenLibraryDetails | null,
+  ): void {
     if (!books.some((book) => book.id === id)) {
       return;
     }
-    commit(books.map((book) => (book.id === id ? { ...book, ...fields, id } : book)));
+    commit(
+      books.map((book) => {
+        if (book.id !== id) {
+          return book;
+        }
+        const next: Book = { ...book, ...fields, id };
+        if (openLibrary === null) {
+          // Removed, never stored as `undefined` (exactOptionalPropertyTypes).
+          delete next.openLibrary;
+        } else if (openLibrary !== undefined) {
+          next.openLibrary = openLibrary;
+        }
+        return next;
+      }),
+    );
   }
 
   function removeBook(id: string): void {

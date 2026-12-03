@@ -61,8 +61,8 @@ re-validated by `isOpenLibraryDetails` on load.
 
 ### Acceptance-scenario traceability (FR-013)
 
-Unit = Vitest (`src/**`), E2E = Playwright (`tests/e2e/catalog-refresh.spec.ts`). Proposed test names;
-final names are recorded after implementation.
+Unit = Vitest (`src/**`), E2E = Playwright (`tests/e2e/catalog-refresh.spec.ts`). Final test names,
+recorded after implementation (T013); every proposed name was kept.
 
 | Scenario | Unit / component | E2E |
 |----------|------------------|-----|
@@ -88,8 +88,15 @@ Edge cases:
 - form rules after a lookup (`edge case a record with no authors leaves Author empty and blocks Save`, using `sparse.json`);
 - long values at 320 px (e2e `edge case no horizontal scroll at 320 px with a lookup result showing`).
 
-Existing tests that change (SC-006): none expected. `BookFormDialog.test.tsx › AS1 the edit form has
-no Search Open Library` still holds. `catalog-edit.spec.ts` uses no Tab sequence past ISBN, so the new
+Added during implementation: `BookFormDialog.test.tsx › Refresh › a successful lookup passes the extras
+object to onSave` (the "replace" row of data-model.md "Extras update"). `edge case a record with no
+extras saves null` answers with a title-only record built from `sparse.json`, because `sparse.json`
+itself carries a `url` and so yields `{ url }` extras. AS8 uses ISBN `12345`; `0000000000` passes the
+ISBN-10 checksum and is not an invalid ISBN.
+
+Existing tests that change (SC-006): one. `BookFormDialog.test.tsx › ISBN lookup › the Edit dialog has
+no lookup button` (feature 003) asserted the opposite of AS1 and was replaced by
+`Refresh › AS1 …`. `BookFormDialog.test.tsx › AS1 the edit form has no Search Open Library` still holds. `catalog-edit.spec.ts` uses no Tab sequence past ISBN, so the new
 focusable button does not affect it. Add-form behaviour is identical because the shared code path is
 unchanged apart from the `withLookup` condition and the add-mode save argument.
 

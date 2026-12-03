@@ -37,7 +37,7 @@ Expected: every AS1–AS11 test in the plan's traceability table passes; no requ
 4. Choose **Cancel**. Open **Details** for "Clean Code": still no cover or extras.
 5. Edit again, look up, **Save**. Expect a small cover in the list; **Details** shows cover, subtitle,
    publisher, publish date, pages, subjects, "View on Open Library" and the credit. Reload: unchanged.
-6. Edit, change ISBN to `0000000000`, look up: "ISBN is not valid", no request (DevTools Network).
+6. Edit, change ISBN to `12345`, look up: "Enter a valid ISBN-10 or ISBN-13.", no request (DevTools Network).
 7. Edit, change ISBN to another sample book's ISBN (e.g. `0-201-63361-2`), **Save**: duplicate-ISBN
    message, nothing saved.
 8. DevTools → Network → Offline, edit, look up: "Couldn't reach Open Library." + **Try again**;

@@ -641,8 +641,8 @@ describe("story #19", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(localStorage.getItem(STORAGE_KEY)).toBe(before);
-    openEditForm("Clean Code");
-    expect(screen.getByLabelText("Title")).toHaveValue("Clean Code");
-    expect(screen.getByRole("status")).toHaveTextContent(/^$/);
+    const reopened = openEditForm("Clean Code");
+    expect(within(reopened).getByLabelText("Title")).toHaveValue("Clean Code");
+    expect(within(reopened).getByRole("status")).toHaveTextContent(/^$/);
   });
 });

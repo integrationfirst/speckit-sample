@@ -664,11 +664,15 @@ describe("Refresh", () => {
   const LOOKUP = "Look up on Open Library";
   const SEARCH = "Search Open Library";
   const YEAR = "Publication year (optional)";
-  const CLEAN_CODE = SAMPLE_BOOKS.find((b) => b.id === "sample-1");
-  const DESIGN_PATTERNS = SAMPLE_BOOKS.find((b) => b.id === "sample-2");
-  if (CLEAN_CODE === undefined || DESIGN_PATTERNS === undefined) {
-    throw new Error("sample books changed");
+  function sample(id: string): Book {
+    const book = SAMPLE_BOOKS.find((b) => b.id === id);
+    if (book === undefined) {
+      throw new Error("sample books changed");
+    }
+    return book;
   }
+  const CLEAN_CODE = sample("sample-1");
+  const DESIGN_PATTERNS = sample("sample-2");
 
   const FULL_EXTRAS = {
     subtitle: "A Handbook of Agile Software Craftsmanship",
@@ -728,7 +732,7 @@ describe("Refresh", () => {
     };
   }
 
-  function renderEdit(book: Book = CLEAN_CODE as Book) {
+  function renderEdit(book: Book = CLEAN_CODE) {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     render(
@@ -839,7 +843,7 @@ describe("Refresh", () => {
   it('AS8 an invalid ISBN shows "ISBN is not valid" and sends no request', () => {
     const spy = answerWith(fullDetails);
     renderEdit();
-    type("ISBN", "0000000000");
+    type("ISBN", "12345");
 
     lookUp();
 
@@ -867,7 +871,7 @@ describe("Refresh", () => {
     lookUp();
     await expectStatus(LOOKUP_MESSAGES.filled);
 
-    type("ISBN", (DESIGN_PATTERNS as Book).isbn);
+    type("ISBN", DESIGN_PATTERNS.isbn);
     save();
 
     expect(onSave).not.toHaveBeenCalled();
@@ -888,7 +892,7 @@ describe("Refresh", () => {
   });
 
   it("edge case Save without a lookup passes no extras", () => {
-    const book: Book = { ...(CLEAN_CODE as Book), openLibrary: FULL_EXTRAS };
+    const book: Book = { ...CLEAN_CODE, openLibrary: FULL_EXTRAS };
     const { onSave } = renderEdit(book);
 
     save();
@@ -910,9 +914,10 @@ describe("Refresh", () => {
   });
 
   it("edge case a record with no extras saves null", async () => {
-    answerWith(sparse);
+    // sparse.json without its url/key: a title-only record has none of the extras.
+    answerWith({ "ISBN:080442957X": { title: sparse["ISBN:080442957X"].title } });
     const book: Book = {
-      ...(CLEAN_CODE as Book),
+      ...CLEAN_CODE,
       isbn: "0-8044-2957-X",
       openLibrary: FULL_EXTRAS,
     };
@@ -955,7 +960,7 @@ describe("Refresh", () => {
 
   it("edge case editing the ISBN after a lookup saves no extras", async () => {
     answerWith(fullDetails);
-    const book: Book = { ...(CLEAN_CODE as Book), title: "Old", author: "Old author", year: 1990 };
+    const book: Book = { ...CLEAN_CODE, title: "Old", author: "Old author", year: 1990 };
     const { onSave } = renderEdit(book);
     lookUp();
     await expectStatus(LOOKUP_MESSAGES.filled);
@@ -968,7 +973,7 @@ describe("Refresh", () => {
 
   it("edge case editing the ISBN while loading applies nothing", async () => {
     const pending = deferredFetch();
-    const book: Book = { ...(CLEAN_CODE as Book), title: "Old", author: "Old author" };
+    const book: Book = { ...CLEAN_CODE, title: "Old", author: "Old author" };
     const { onSave } = renderEdit(book);
     lookUp();
 
@@ -997,7 +1002,7 @@ describe("Refresh", () => {
 
   it("edge case a record with no authors leaves Author empty and blocks Save", async () => {
     answerWith(sparse);
-    const book: Book = { ...(CLEAN_CODE as Book), isbn: "0-8044-2957-X" };
+    const book: Book = { ...CLEAN_CODE, isbn: "0-8044-2957-X" };
     const { onSave } = renderEdit(book);
     lookUp();
     await expectStatus(LOOKUP_MESSAGES.filled);
