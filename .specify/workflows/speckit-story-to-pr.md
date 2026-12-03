@@ -3,7 +3,7 @@
 `speckit-story-to-pr` (v0.2.0) is a project-local Spec Kit workflow. It takes **one** GitHub story issue to an approved spec, plan and task list, then to **one** tested, QA-approved and reviewed pull request. It is the single-story version of [`issue-to-pr`](issue-to-pr-workflow.md). It writes no Confluence pages and creates no GitHub issues. Each run happens in the story's own git worktree, so the main checkout is never switched or modified, and several stories can run side by side.
 
 - **Definitions:** `.specify/workflows/speckit-story-to-pr/workflow.yml` and the approval sub-workflow `.specify/workflows/speckit-story-stage/workflow.yml`
-- **Helper:** `.specify/story-flow/bin/story-flow.sh`, a project script for `run`, `worktree`, `worktree-check`, `branch`, `request`, `start` and `open-pr`
+- **Helper:** `.specify/story-flow/bin/story-flow.sh`, a project script for `run`, `worktree`, `cleanup`, `worktree-check`, `branch`, `request`, `start` and `open-pr`
 - **Reused unchanged:** the `issue-flow` extension's CLI, approver config (`issue-flow-config.yml`), test suites and `speckit.issue-flow.fix`
 - **Worktree:** `../<repo>-story-<story>` (for example `../speckit-sample-story-42`). Its branch starts as `story/<story>` and is renamed to the spec folder name after `specify`.
 - **Spec folder:** `specs/<NNN>-<short-name>`, where `NNN` is the story issue number zero-padded to 3 digits (issue #42 → `specs/042-book-loans`). The workflow doesn't use the next sequential number, because two stories in progress at the same time would get the same one. The `branch` step refuses a folder without this prefix, or a prefix that an older folder on `main` already uses.
@@ -20,7 +20,7 @@ specify workflow status <run-id>
 specify workflow resume <run-id>                                   # after an approval or a fix
 
 # after the PR is merged
-git worktree remove ../speckit-sample-story-<issue>
+.specify/story-flow/bin/story-flow.sh cleanup --story <issue>   # from the main checkout
 ```
 
 `story-flow run` does four things:
@@ -88,7 +88,13 @@ These come from `issue-flow-config.yml`, the same as for `issue-to-pr`. Every re
 ## Notes
 
 - **Start with `story-flow run`, from the main checkout.** `worktree_check` refuses any other place, and `branch` refuses unless the worktree is on `story/<N>` or already on the feature branch. The worktree is created from `main`, so changes to the workflow or `story-flow` only reach a run once they are on `main`.
-- **One worktree per story.** `git worktree remove` it after the PR is merged. Remove the leftover `story/<N>` branch too if a run stopped before `branch`.
+- **One worktree per story. Clean it up after the merge** with `story-flow cleanup --story <N>`, run from the main checkout. It removes the worktree and deletes the local `story/<N>` and `<NNN>-…` branches. It refuses in these cases:
+  - the feature branch has no merged PR;
+  - the worktree has uncommitted changes;
+  - the worktree is on any other branch.
+
+  `--force` skips the first two checks. For example, use it after a run you stopped before its `branch` step: the spec files it left behind aren't committed, so git won't remove the worktree without `--force`. The remote branch is left alone.
+- **Cleanup isn't a workflow step,** for two reasons. The run keeps its own state in the worktree (`.specify/workflows/runs/`, `.specify/issue-flow/`), so a step can't delete the worktree it's running in. And the run ends when the team lead approves the PR, which is before anyone merges it.
 - **State compatibility.** `story-flow start` and `open-pr` write the same keys to `.specify/issue-flow/<story>/stories/<story>/state.json` that issue-flow's own `open-pr` writes: `branch`, `base`, `pr`, `pr_url`, `last_push_at` and `head_sha`. That is why issue-flow `pr-status` and the fix agent work unchanged. Change those keys only together with issue-flow.
 - **Agent steps run headless.** Specify, plan, tasks, implement and fix run in background Claude sessions that can't ask for permission. Every command they need must be allowed, including `python3 .specify/extensions/companion/scripts/...` (the companion tracker's hooks) and `.specify/scripts/bash/...` scripts. Unlike `issue-to-pr`, this workflow needs no Atlassian tools.
 - **Dry run.** `--input dry_run=true` logs every GitHub write instead of making it. Nothing goes to Confluence, so a dry run here has no side effects outside the repository.
