@@ -658,18 +658,360 @@ describe("ISBN lookup", () => {
 
     expect(onSave.mock.calls[0]).toEqual([CLEAN_CODE_FIELDS]);
   });
+});
 
-  it("the Edit dialog has no lookup button", () => {
-    const book = SAMPLE_BOOKS[0];
+describe("Refresh", () => {
+  const LOOKUP = "Look up on Open Library";
+  const SEARCH = "Search Open Library";
+  const YEAR = "Publication year (optional)";
+  function sample(id: string): Book {
+    const book = SAMPLE_BOOKS.find((b) => b.id === id);
     if (book === undefined) {
       throw new Error("sample books changed");
     }
-    render(
-      <BookFormDialog book={book} books={SAMPLE_BOOKS} onSave={vi.fn()} onCancel={vi.fn()} />,
-    );
+    return book;
+  }
+  const CLEAN_CODE = sample("sample-1");
+  const DESIGN_PATTERNS = sample("sample-2");
 
-    expect(screen.queryByRole("button", { name: LOOKUP })).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  const FULL_EXTRAS = {
+    subtitle: "A Handbook of Agile Software Craftsmanship",
+    publisher: "Prentice Hall, Pearson Education",
+    publishDate: "July 2008",
+    pages: 431,
+    subjects: [
+      "Agile software development",
+      "Computer software",
+      "Reliability",
+      "Software engineering",
+      "Quality control",
+    ],
+    coverId: 8065615,
+    url: "https://openlibrary.org/books/OL22853304M",
+  };
+
+  /** Clean Code as saved after a lookup: ISBN as typed, the book's own copies. */
+  const REFRESHED_FIELDS = {
+    title: "Clean Code",
+    author: "Robert C. Martin",
+    isbn: "978-0-13-235088-4",
+    year: 2008,
+    copies: 3,
+  };
+
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  function answerWith(body: unknown) {
+    return vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() => Promise.resolve(jsonResponse(body)));
+  }
+
+  /** A fetch stub whose answer the test releases by hand. */
+  function deferredFetch() {
+    let release: (response: Response) => void = () => undefined;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    return {
+      spy,
+      resolve: async (response: Response) => {
+        await act(async () => {
+          release(response);
+          await Promise.resolve();
+        });
+      },
+      signal: () => spy.mock.calls[0]?.[1]?.signal,
+    };
+  }
+
+  function renderEdit(book: Book = CLEAN_CODE) {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <BookFormDialog book={book} books={SAMPLE_BOOKS} onSave={onSave} onCancel={onCancel} />,
+    );
+    return { onSave, onCancel };
+  }
+
+  function lookupButton() {
+    return screen.getByRole("button", { name: LOOKUP });
+  }
+
+  function lookUp() {
+    fireEvent.click(lookupButton());
+  }
+
+  function status() {
+    return screen.getByRole("status");
+  }
+
+  async function expectStatus(text: string) {
+    await waitFor(() => {
+      expect(status()).toHaveTextContent(text);
+    });
+  }
+
+  it("AS1 the edit form shows Look up on Open Library after the ISBN field and no Search Open Library", () => {
+    renderEdit();
+
+    expect(screen.getByRole("dialog", { name: "Edit Clean Code" })).toBeInTheDocument();
+    const button = lookupButton();
+    expect(button).toHaveAttribute("type", "button");
+    expect(field("ISBN").compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.compareDocumentPosition(field(YEAR)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(status()).toHaveTextContent(/^$/);
+    expect(screen.queryByRole("button", { name: SEARCH })).not.toBeInTheDocument();
+  });
+
+  it('AS2 a lookup fills Title, Author and Year and announces "Details filled in from Open Library" without calling onSave', async () => {
+    const spy = answerWith(fullDetails);
+    const { onSave } = renderEdit();
+    type("Title", "Old title");
+    type("Author", "Old author");
+    type(YEAR, "1999");
+
+    lookUp();
+
+    expect(status()).toHaveTextContent(LOOKUP_MESSAGES.loading);
+    await expectStatus(LOOKUP_MESSAGES.filled);
+    expect(field("Title")).toHaveValue("Clean Code");
+    expect(field("Author")).toHaveValue("Robert C. Martin");
+    expect(field(YEAR)).toHaveValue("2008");
+    expect(field("ISBN")).toHaveValue("978-0-13-235088-4");
+    expect(field("Copies")).toHaveValue("3");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(lookupUrl("9780132350884"), expect.anything());
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Edit Clean Code" })).toBeInTheDocument();
+  });
+
+  it("AS4 Save passes the ISBN exactly as typed and the original copies", async () => {
+    answerWith(fullDetails);
+    const { onSave } = renderEdit();
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [fields] = onSave.mock.calls[0] as [{ isbn: string; copies: number }];
+    expect(fields.isbn).toBe("978-0-13-235088-4");
+    expect(fields.copies).toBe(3);
+  });
+
+  it("AS6 not found shows the message and keeps every field; Save keeps extras", async () => {
+    answerWith(notFound);
+    const { onSave } = renderEdit();
+    type("Title", "Kept");
+
+    lookUp();
+
+    await expectStatus(LOOKUP_MESSAGES.notFound);
+    expect(field("Title")).toHaveValue("Kept");
+    expect(field("Author")).toHaveValue("Robert C. Martin");
+    expect(field("ISBN")).toHaveValue("978-0-13-235088-4");
+    expect(field(YEAR)).toHaveValue("2008");
+    expect(field("Copies")).toHaveValue("3");
+    save();
+    expect(onSave.mock.calls[0]).toEqual([{ ...REFRESHED_FIELDS, title: "Kept" }]);
+  });
+
+  it("AS7 a network error shows the message and Try again and keeps every field", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    const { onSave } = renderEdit();
+
+    lookUp();
+
+    await expectStatus(LOOKUP_MESSAGES.unreachable);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(field("Title")).toHaveValue("Clean Code");
+    expect(field("Author")).toHaveValue("Robert C. Martin");
+    expect(field("ISBN")).toHaveValue("978-0-13-235088-4");
+    expect(field(YEAR)).toHaveValue("2008");
+    expect(field("Copies")).toHaveValue("3");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('AS8 an invalid ISBN shows "ISBN is not valid" and sends no request', () => {
+    const spy = answerWith(fullDetails);
+    renderEdit();
+    type("ISBN", "12345");
+
+    lookUp();
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(field("ISBN")).toHaveAccessibleDescription(MESSAGES.isbnInvalid);
+    expect(field("ISBN")).toHaveFocus();
+    expect(status()).toHaveTextContent(/^$/);
+  });
+
+  it("AS9 Save after a lookup is not blocked by the book's own ISBN", async () => {
+    answerWith(fullDetails);
+    const { onSave } = renderEdit();
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(field("ISBN")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("AS9 another book's ISBN is blocked after a lookup", async () => {
+    answerWith(fullDetails);
+    const { onSave } = renderEdit();
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    type("ISBN", DESIGN_PATTERNS.isbn);
+    save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(field("ISBN")).toHaveAccessibleDescription(MESSAGES.isbnDuplicate);
+  });
+
+  it("AS10 the lookup button keeps focus while loading", () => {
+    deferredFetch();
+    renderEdit();
+    lookupButton().focus();
+
+    lookUp();
+
+    expect(lookupButton()).toHaveAttribute("aria-disabled", "true");
+    expect(lookupButton()).not.toBeDisabled();
+    expect(lookupButton()).toHaveFocus();
+    expect(status()).toHaveTextContent(LOOKUP_MESSAGES.loading);
+  });
+
+  it("edge case Save without a lookup passes no extras", () => {
+    const book: Book = { ...CLEAN_CODE, openLibrary: FULL_EXTRAS };
+    const { onSave } = renderEdit(book);
+
+    save();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]).toEqual([REFRESHED_FIELDS]);
+    expect(onSave.mock.calls[0]?.[1]).toBeUndefined();
+  });
+
+  it("a successful lookup passes the extras object to onSave", async () => {
+    answerWith(fullDetails);
+    const { onSave } = renderEdit();
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    save();
+
+    expect(onSave.mock.calls[0]).toEqual([REFRESHED_FIELDS, FULL_EXTRAS]);
+  });
+
+  it("edge case a record with no extras saves null", async () => {
+    // sparse.json without its url/key: a title-only record has none of the extras.
+    answerWith({ "ISBN:080442957X": { title: sparse["ISBN:080442957X"].title } });
+    const book: Book = {
+      ...CLEAN_CODE,
+      isbn: "0-8044-2957-X",
+      openLibrary: FULL_EXTRAS,
+    };
+    const { onSave } = renderEdit(book);
+
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+    expect(field("Title")).toHaveValue("A Record With Only A Title");
+    expect(field(YEAR)).toHaveValue("");
+    type("Author", "Someone");
+    save();
+
+    expect(onSave.mock.calls[0]).toEqual([
+      {
+        title: "A Record With Only A Title",
+        author: "Someone",
+        isbn: "0-8044-2957-X",
+        year: null,
+        copies: 3,
+      },
+      null,
+    ]);
+  });
+
+  it("edge case a failed second lookup keeps the first lookup's values and extras", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(fullDetails))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { onSave } = renderEdit();
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.unreachable);
+
+    expect(field("Title")).toHaveValue("Clean Code");
+    save();
+    expect(onSave.mock.calls[0]).toEqual([REFRESHED_FIELDS, FULL_EXTRAS]);
+  });
+
+  it("edge case editing the ISBN after a lookup saves no extras", async () => {
+    answerWith(fullDetails);
+    const book: Book = { ...CLEAN_CODE, title: "Old", author: "Old author", year: 1990 };
+    const { onSave } = renderEdit(book);
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    type("ISBN", "9780132350884");
+    save();
+
+    expect(onSave.mock.calls[0]).toEqual([{ ...REFRESHED_FIELDS, isbn: "9780132350884" }]);
+  });
+
+  it("edge case editing the ISBN while loading applies nothing", async () => {
+    const pending = deferredFetch();
+    const book: Book = { ...CLEAN_CODE, title: "Old", author: "Old author" };
+    const { onSave } = renderEdit(book);
+    lookUp();
+
+    type("ISBN", "9780132350884");
+
+    expect(pending.signal()?.aborted).toBe(true);
+    expect(status()).toHaveTextContent(/^$/);
+    await pending.resolve(jsonResponse(fullDetails));
+    expect(field("Title")).toHaveValue("Old");
+    expect(field("Author")).toHaveValue("Old author");
+    save();
+    expect(onSave.mock.calls[0]).toEqual([
+      { ...REFRESHED_FIELDS, title: "Old", author: "Old author", isbn: "9780132350884" },
+    ]);
+  });
+
+  it("edge case a second press while loading sends no second request", () => {
+    const pending = deferredFetch();
+    renderEdit();
+
+    lookUp();
+    lookUp();
+
+    expect(pending.spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("edge case a record with no authors leaves Author empty and blocks Save", async () => {
+    answerWith(sparse);
+    const book: Book = { ...CLEAN_CODE, isbn: "0-8044-2957-X" };
+    const { onSave } = renderEdit(book);
+    lookUp();
+    await expectStatus(LOOKUP_MESSAGES.filled);
+
+    expect(field("Author")).toHaveValue("");
+    save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(field("Author")).toHaveAccessibleDescription(MESSAGES.author);
   });
 });
 

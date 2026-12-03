@@ -179,6 +179,50 @@ describe("useCatalog: Open Library details", () => {
     expect(storedEnvelope()).toEqual({ version: 2, books: [expected] });
   });
 
+  it("AS3 updateBook(id, fields, extras) replaces and stores the extras", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, books: [STORED_BOOK] }));
+    const { result } = renderHook(() => useCatalog());
+
+    act(() => {
+      result.current.updateBook(STORED_BOOK.id, NEW_FIELDS, EXTRAS);
+    });
+
+    const expected = { id: STORED_BOOK.id, ...NEW_FIELDS, openLibrary: EXTRAS };
+    expect(result.current.books).toEqual([expected]);
+    expect(storedEnvelope()).toEqual({ version: 2, books: [expected] });
+  });
+
+  it("edge case updateBook with extras replaces old extras as a whole", () => {
+    const lookedUp: Book = { ...STORED_BOOK, openLibrary: EXTRAS };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, books: [lookedUp] }));
+    const { result } = renderHook(() => useCatalog());
+    const fresh: OpenLibraryDetails = { pages: 431, subjects: ["Software design"] };
+
+    act(() => {
+      result.current.updateBook(lookedUp.id, NEW_FIELDS, fresh);
+    });
+
+    const expected = { id: lookedUp.id, ...NEW_FIELDS, openLibrary: fresh };
+    expect(result.current.books).toEqual([expected]);
+    expect(storedEnvelope()).toEqual({ version: 2, books: [expected] });
+  });
+
+  it("edge case updateBook with null removes openLibrary", () => {
+    const lookedUp: Book = { ...STORED_BOOK, openLibrary: EXTRAS };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, books: [lookedUp] }));
+    const { result } = renderHook(() => useCatalog());
+
+    act(() => {
+      result.current.updateBook(lookedUp.id, NEW_FIELDS, null);
+    });
+
+    const expected = { id: lookedUp.id, ...NEW_FIELDS };
+    expect(result.current.books).toEqual([expected]);
+    expect(result.current.books[0]).not.toHaveProperty("openLibrary");
+    expect(storedEnvelope()).toEqual({ version: 2, books: [expected] });
+    expect(localStorage.getItem(STORAGE_KEY) ?? "").not.toContain("openLibrary");
+  });
+
   it("AS9 loading a version 1 catalog does not write to storage", () => {
     store([STORED_BOOK]);
     const before = localStorage.getItem(STORAGE_KEY);

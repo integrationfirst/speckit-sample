@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import cleanCode from "../../../tests/fixtures/open-library/clean-code.json";
 import fullDetails from "../../../tests/fixtures/open-library/full-details.json";
@@ -526,5 +526,123 @@ describe("CatalogPage: remove", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Refactoring" }));
 
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+});
+
+describe("story #19", () => {
+  const LOOKUP = "Look up on Open Library";
+  const FILLED = "Details filled in from Open Library";
+
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  function storedBook(id: string): unknown {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) {
+      return undefined;
+    }
+    const parsed = JSON.parse(raw) as { books: { id: string }[] };
+    return parsed.books.find((b) => b.id === id);
+  }
+
+  const CLEAN_CODE_WITH_EXTRAS = {
+    id: "cc",
+    title: "Clean Code",
+    author: "Robert C. Martin",
+    isbn: "978-0-13-235088-4",
+    year: 2008,
+    copies: 3,
+    openLibrary: { subtitle: "Old subtitle", coverId: 42 },
+  };
+
+  it("AS3 refreshing a sample book shows its cover and details", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(fullDetails));
+    render(<CatalogPage />);
+    expect(screen.queryByRole("img", { name: "Cover of Clean Code" })).not.toBeInTheDocument();
+
+    openEditForm("Clean Code");
+    fireEvent.click(screen.getByRole("button", { name: LOOKUP }));
+    expect(await screen.findByText(FILLED)).toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Cover of Clean Code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Clean Code" })).toHaveFocus();
+    const dialog = openDetails("Clean Code");
+    expect(within(dialog).getByText("A Handbook of Agile Software Craftsmanship")).toBeInTheDocument();
+    expect(within(dialog).getByText("Prentice Hall, Pearson Education")).toBeInTheDocument();
+    expect(within(dialog).getByText("July 2008")).toBeInTheDocument();
+    expect(within(dialog).getByText("431")).toBeInTheDocument();
+    expect(within(dialog).getByText("Agile software development")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "View on Open Library" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Data from Open Library" })).toBeInTheDocument();
+    expect(storedBook("sample-1")).toEqual({
+      id: "sample-1",
+      title: "Clean Code",
+      author: "Robert C. Martin",
+      isbn: "978-0-13-235088-4",
+      year: 2008,
+      copies: 3,
+      openLibrary: expect.objectContaining({
+        coverId: 8065615,
+        subtitle: "A Handbook of Agile Software Craftsmanship",
+      }) as unknown,
+    });
+  });
+
+  it("AS5 Cancel after a lookup leaves the stored book unchanged", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, books: [CLEAN_CODE_WITH_EXTRAS] }),
+    );
+    const before = localStorage.getItem(STORAGE_KEY);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(cleanCode));
+    render(<CatalogPage />);
+
+    openEditForm("Clean Code");
+    fireEvent.click(screen.getByRole("button", { name: LOOKUP }));
+    expect(await screen.findByText(FILLED)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(before);
+    expect(storedBook("cc")).toEqual(CLEAN_CODE_WITH_EXTRAS);
+    const dialog = openDetails("Clean Code");
+    expect(within(dialog).getByText("Old subtitle")).toBeInTheDocument();
+  });
+
+  it("edge case closing during a lookup changes nothing", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, books: [CLEAN_CODE_WITH_EXTRAS] }),
+    );
+    const before = localStorage.getItem(STORAGE_KEY);
+    let release: (response: Response) => void = () => undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    render(<CatalogPage />);
+
+    const form = openEditForm("Clean Code");
+    fireEvent.click(screen.getByRole("button", { name: LOOKUP }));
+    expect(within(form).getByRole("status")).toHaveTextContent("Looking up");
+    fireEvent(form, new Event("cancel", { cancelable: true }));
+    await act(async () => {
+      release(jsonResponse(fullDetails));
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(before);
+    const reopened = openEditForm("Clean Code");
+    expect(within(reopened).getByLabelText("Title")).toHaveValue("Clean Code");
+    expect(within(reopened).getByRole("status")).toHaveTextContent(/^$/);
   });
 });

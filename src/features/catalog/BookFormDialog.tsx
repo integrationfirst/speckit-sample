@@ -38,8 +38,11 @@ interface BookFormDialogProps {
   book?: Book | undefined;
   /** Every book in the catalog, for the duplicate-ISBN rule. */
   books: readonly Book[];
-  /** Add mode also passes the extras of the last lookup, unless the ISBN was edited since (FR-002). */
-  onSave: (fields: BookFields, openLibrary?: OpenLibraryDetails) => void;
+  /**
+   * Add:  the extras of the last lookup, unless the ISBN was edited since (003 FR-002); never null.
+   * Edit: omitted = keep the stored extras; object = replace; null = remove (019 data-model.md).
+   */
+  onSave: (fields: BookFields, openLibrary?: OpenLibraryDetails | null) => void;
   onCancel: () => void;
 }
 
@@ -62,6 +65,28 @@ const FIELDS: readonly {
   { name: "year", label: "Publication year (optional)", inputMode: "numeric" },
   { name: "copies", label: "Copies", inputMode: "numeric" },
 ];
+
+/** A successful lookup; `openLibrary` is undefined when the record had none of the extras. */
+interface LookedUp {
+  openLibrary: OpenLibraryDetails | undefined;
+}
+
+/**
+ * The extras argument for `onSave` (019 data-model.md "Extras update").
+ * Add: the looked-up extras or nothing. Edit: nothing keeps, an object replaces, null removes.
+ */
+function savedExtras(
+  isAdd: boolean,
+  lookedUp: LookedUp | null,
+): OpenLibraryDetails | null | undefined {
+  if (lookedUp === null) {
+    return undefined;
+  }
+  if (isAdd) {
+    return lookedUp.openLibrary;
+  }
+  return lookedUp.openLibrary ?? null;
+}
 
 function valuesOf(book: Book | undefined): BookFormValues {
   if (book === undefined) {
@@ -92,8 +117,8 @@ export function BookFormDialog({
   const inputs = useRef<Partial<Record<BookField, HTMLInputElement | null>>>({});
   const isAdd = book === undefined;
   const lookup = useIsbnLookup();
-  // Extras from the last successful lookup (data-model.md "Add-form lookup state").
-  const [lookedUp, setLookedUp] = useState<OpenLibraryDetails | undefined>(undefined);
+  // The last successful lookup, or null when none applies (019 data-model.md "Edit-form lookup state").
+  const [lookedUp, setLookedUp] = useState<LookedUp | null>(null);
   const lookupButtonRef = useRef<HTMLButtonElement>(null);
   // Hand-entry guidance after picking a search result without an ISBN (data-model.md "Add-form state").
   const [isbnNotice, setIsbnNotice] = useState<string | undefined>(undefined);
@@ -132,7 +157,7 @@ export function BookFormDialog({
     }
     if (field === "isbn") {
       lookup.cancel(); // FR-013: an answer for the old ISBN is never applied.
-      setLookedUp(undefined); // FR-002: extras belong to the ISBN that was looked up.
+      setLookedUp(null); // FR-002: extras belong to the ISBN that was looked up.
       setIsbnNotice(undefined);
     }
   }
@@ -155,7 +180,7 @@ export function BookFormDialog({
   /** From the edition looked up after a pick, only the year and the extras apply (005 R-06). */
   function applyEdition(details: LookupDetails, openLibrary: OpenLibraryDetails | undefined) {
     setValues((current) => ({ ...current, year: details.year }));
-    setLookedUp(openLibrary);
+    setLookedUp({ openLibrary });
     // Each rule reads only its own field, so the year alone is enough here.
     revalidate(["year"], { ...EMPTY_VALUES, year: details.year });
   }
@@ -163,7 +188,7 @@ export function BookFormDialog({
   /** Fills Title, Author and ISBN from a search result, then looks the ISBN up (005 R-06). */
   function applyPick(result: SearchResult) {
     lookup.cancel(); // An answer for an earlier ISBN is never applied.
-    setLookedUp(undefined);
+    setLookedUp(null);
     const next: BookFormValues = {
       ...values,
       title: result.title,
@@ -194,7 +219,7 @@ export function BookFormDialog({
 
   function applyLookup(details: LookupDetails, openLibrary: OpenLibraryDetails | undefined) {
     setValues((current) => ({ ...current, ...details }));
-    setLookedUp(openLibrary);
+    setLookedUp({ openLibrary });
     revalidate(LOOKUP_FIELDS, { ...EMPTY_VALUES, ...details });
   }
 
@@ -230,10 +255,11 @@ export function BookFormDialog({
           submittedRef.current = true;
           const result = validateBookInput(values, context());
           if (result.ok) {
-            if (isAdd && lookedUp !== undefined) {
-              onSave(result.value, lookedUp);
-            } else {
+            const extras = savedExtras(isAdd, lookedUp);
+            if (extras === undefined) {
               onSave(result.value);
+            } else {
+              onSave(result.value, extras);
             }
             return;
           }
@@ -246,7 +272,8 @@ export function BookFormDialog({
       >
         {isAdd && <OpenLibrarySearch onPick={applyPick} />}
         {FIELDS.map(({ name, label, inputMode }) => {
-          const withLookup = isAdd && name === "isbn";
+          // Both modes: the edit form refreshes a book the same way (019 research R-01).
+          const withLookup = name === "isbn";
           return (
             <Fragment key={name}>
               <TextField

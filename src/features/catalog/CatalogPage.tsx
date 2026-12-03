@@ -65,8 +65,9 @@ export function CatalogPage() {
     setDialog(null);
   }
 
-  function handleAdd(fields: BookFields, openLibrary?: OpenLibraryDetails) {
-    const book = addBook(fields, openLibrary);
+  /** The add form never passes null; the widened type treats it as "no extras". */
+  function handleAdd(fields: BookFields, openLibrary?: OpenLibraryDetails | null) {
+    const book = addBook(fields, openLibrary ?? undefined);
     setAnnouncement(`Added “${book.title}”.`);
     closeDialog({ kind: "add-button" });
   }
@@ -150,8 +151,8 @@ export function CatalogPage() {
           key={editingBook.id}
           book={editingBook}
           books={books}
-          onSave={(fields) => {
-            updateBook(editingBook.id, fields);
+          onSave={(fields, openLibrary) => {
+            updateBook(editingBook.id, fields, openLibrary);
             closeDialog({ kind: "edit", bookId: editingBook.id });
           }}
           onCancel={() => {
