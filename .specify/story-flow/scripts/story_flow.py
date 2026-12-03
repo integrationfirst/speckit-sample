@@ -66,7 +66,9 @@ ISSUE_FLOW = Path(".specify/extensions/issue-flow/bin/issue-flow.sh")
 FEATURE_JSON = Path(".specify/feature.json")
 STAGE_ARTIFACTS = {
     "spec": ["spec.md"],
-    "plan": ["plan.md", "research.md", "data-model.md", "quickstart.md"],
+    # Glob patterns allowed; contracts before quickstart so a too-long comment (issue-flow
+    # truncates at ~60k characters) loses the quickstart first.
+    "plan": ["plan.md", "research.md", "data-model.md", "contracts/*.md", "quickstart.md"],
     "tasks": ["tasks.md"],
 }
 STEP_COMMANDS = {"worktree-check", "branch", "start", "open-pr"}
@@ -345,8 +347,11 @@ def branch(args, root: Path) -> dict:
 def request(args, root: Path) -> dict:
     state = StateDir(root, args.story)
     _, fdir = _feature(state)
-    arts = [f"{fdir}/{name}" for name in STAGE_ARTIFACTS[args.stage]
-            if (root / fdir / name).is_file()]
+    arts = []
+    for pattern in STAGE_ARTIFACTS[args.stage]:
+        for f in sorted((root / fdir).glob(pattern)):
+            if f.is_file():
+                arts.append(f.relative_to(root).as_posix())
     if not arts:
         raise Refusal(f"no {args.stage} document found in {fdir}")
     argv = [str(root / ISSUE_FLOW), "request", "--epic", str(args.story), "--stage", args.stage,
