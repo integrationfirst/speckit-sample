@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { filterBooks, sortBooks } from "../../catalog/catalog";
-import type { BookFields, OpenLibraryDetails } from "../../catalog/types";
+import {
+  NO_YEAR_RANGE,
+  filterBooks,
+  filterBooksByYear,
+  normalizeYearRange,
+  sortBooks,
+  yearOptions,
+} from "../../catalog/catalog";
+import type { BookFields, OpenLibraryDetails, YearRange } from "../../catalog/types";
 import { useCatalog } from "../../catalog/useCatalog";
 import { BookDetailsDialog } from "./BookDetailsDialog";
 import { BookFormDialog } from "./BookFormDialog";
@@ -9,6 +16,7 @@ import { BookList } from "./BookList";
 import type { BookButtonKind, BookItemActions } from "./BookListItem";
 import { buttonStyles } from "./buttonStyles";
 import { SearchField } from "./SearchField";
+import { YearFilter } from "./YearFilter";
 
 /** At most one dialog is open at a time (data-model.md "View state"). */
 type DialogState =
@@ -31,6 +39,7 @@ function buttonKey(kind: BookButtonKind, bookId: string): string {
 export function CatalogPage() {
   const { books, addBook, updateBook, removeBook } = useCatalog();
   const [query, setQuery] = useState("");
+  const [yearRange, setYearRange] = useState<YearRange>(NO_YEAR_RANGE);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [announcement, setAnnouncement] = useState("");
   const headingId = useId();
@@ -100,6 +109,17 @@ export function CatalogPage() {
   const removingBook = dialog?.kind === "remove" ? dialogBook : undefined;
   const detailsBook = dialog?.kind === "details" ? dialogBook : undefined;
 
+  // Clear any selected year that no longer exists, in this same render (research R-04).
+  const options = yearOptions(books);
+  const effectiveRange = normalizeYearRange(yearRange, options);
+  if (effectiveRange !== yearRange) {
+    setYearRange(effectiveRange);
+  }
+  const shownBooks = filterBooksByYear(
+    filterBooks(sortBooks(books), query),
+    effectiveRange,
+  );
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <h1 className="text-3xl font-bold break-words sm:text-4xl">
@@ -118,6 +138,9 @@ export function CatalogPage() {
           Add book
         </button>
       </div>
+      {options.length > 0 && (
+        <YearFilter options={options} value={effectiveRange} onChange={setYearRange} />
+      )}
       <section aria-labelledby={headingId} className="mt-8">
         <h2
           id={headingId}
@@ -128,7 +151,7 @@ export function CatalogPage() {
           Books ({books.length})
         </h2>
         <BookList
-          books={filterBooks(sortBooks(books), query)}
+          books={shownBooks}
           totalCount={books.length}
           query={query}
           actions={actions}
