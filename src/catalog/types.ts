@@ -35,6 +35,16 @@ export interface Book extends BookFields {
   openLibrary?: OpenLibraryDetails;
 }
 
+/** The catalog list's year selection (data-model.md "YearRange"). View state only, never stored. */
+export interface YearRange {
+  /** Inclusive lower bound; null = Any. */
+  from: number | null;
+  /** Inclusive upper bound; null = Any. */
+  to: number | null;
+  /** Show books with an unknown year while a range is active. */
+  includeUnknown: boolean;
+}
+
 /** Raw text of each add/edit form input (data-model.md "BookFormValues"). */
 export interface BookFormValues {
   title: string;

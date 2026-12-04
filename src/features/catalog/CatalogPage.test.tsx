@@ -646,3 +646,200 @@ describe("story #19", () => {
     expect(within(reopened).getByRole("status")).toHaveTextContent(/^$/);
   });
 });
+
+describe("story #37 year filter", () => {
+  const YEAR_LABEL = "Publication year (optional)";
+
+  function yearGroup() {
+    return screen.getByRole("group", { name: "Year" });
+  }
+
+  function fromSelect(): HTMLSelectElement {
+    return within(yearGroup()).getByLabelText("From", { exact: true });
+  }
+
+  function toSelect(): HTMLSelectElement {
+    return within(yearGroup()).getByLabelText("To", { exact: true });
+  }
+
+  function chooseFrom(year: string) {
+    fireEvent.change(fromSelect(), { target: { value: year } });
+  }
+
+  function chooseTo(year: string) {
+    fireEvent.change(toSelect(), { target: { value: year } });
+  }
+
+  function optionTexts(select: HTMLSelectElement): string[] {
+    return within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+  }
+
+  function editYear(title: string, year: string) {
+    openEditForm(title);
+    fill({ [YEAR_LABEL]: year });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
+
+  function seed(books: { id: string; title: string; year: number | null }[]) {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        books: books.map((b, i) => ({
+          ...b,
+          author: "Someone",
+          isbn: ["9780132350884", "9780134685991", "9780134757599"][i],
+          copies: 1,
+        })),
+      }),
+    );
+  }
+
+  it("AS6 shows the Year group with the sample catalog and lists every book initially", () => {
+    render(<CatalogPage />);
+
+    expect(yearGroup()).toBeInTheDocument();
+    expect(fromSelect()).toHaveValue("");
+    expect(toSelect()).toHaveValue("");
+    expect(listedTitles()).toEqual(SORTED_SAMPLE_TITLES);
+  });
+
+  it("AS2 AS4 AS5 choosing years narrows the list and the checkbox brings back unknown years", () => {
+    render(<CatalogPage />);
+
+    chooseFrom("2008");
+    expect(listedTitles()).toEqual([
+      "Clean Code",
+      "Effective Java",
+      "Refactoring",
+      "The Pragmatic Programmer",
+    ]);
+
+    chooseTo("2017");
+    expect(listedTitles()).toEqual(["Clean Code", "Effective Java"]);
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Include books with unknown year" }),
+    );
+    expect(listedTitles()).toEqual([
+      "Clean Code",
+      "Effective Java",
+      "The Mythical Man-Month",
+    ]);
+  });
+
+  it("AS8 lists only books matching both search and year", () => {
+    render(<CatalogPage />);
+    chooseFrom("2008");
+    chooseTo("2017");
+
+    search("java");
+
+    expect(listedTitles()).toEqual(["Effective Java"]);
+  });
+
+  it("keeps showing the catalog total in the heading while filtered", () => {
+    render(<CatalogPage />);
+
+    chooseFrom("2018");
+
+    expect(listedTitles()).toEqual(["Refactoring", "The Pragmatic Programmer"]);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Books (6)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("AS9 editing a year to 2001 adds it to the options", () => {
+    render(<CatalogPage />);
+
+    editYear("Effective Java", "2001");
+
+    const expected = ["Any", "1994", "2001", "2008", "2018", "2019"];
+    expect(optionTexts(fromSelect())).toEqual(expected);
+    expect(optionTexts(toSelect())).toEqual(expected);
+  });
+
+  it("AS10 deleting the only 1994 book resets From to Any and keeps To", () => {
+    render(<CatalogPage />);
+    chooseFrom("1994");
+    chooseTo("2018");
+    const dialog = openRemoveConfirmation("Design Patterns");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    expect(optionTexts(fromSelect())).not.toContain("1994");
+    expect(fromSelect()).toHaveValue("");
+    expect(toSelect()).toHaveValue("2018");
+    expect(listedTitles()).toEqual(["Clean Code", "Effective Java", "Refactoring"]);
+  });
+
+  it("editing the only book of the selected To year to another year resets To to Any", () => {
+    render(<CatalogPage />);
+    chooseFrom("2017");
+    chooseTo("2019");
+
+    editYear("The Pragmatic Programmer", "2010");
+
+    expect(optionTexts(toSelect())).not.toContain("2019");
+    expect(toSelect()).toHaveValue("");
+    expect(fromSelect()).toHaveValue("2017");
+    expect(listedTitles()).toEqual(["Effective Java", "Refactoring"]);
+  });
+
+  it("AS11 shows no Year group when no book has a year", () => {
+    seed([
+      { id: "a", title: "Alpha", year: null },
+      { id: "b", title: "Beta", year: null },
+    ]);
+
+    render(<CatalogPage />);
+
+    expect(screen.queryByRole("group", { name: "Year" })).not.toBeInTheDocument();
+    expect(listedTitles()).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("AS11 the Year group disappears and every book shows once the last dated book is made undated", () => {
+    seed([
+      { id: "a", title: "Alpha", year: 2000 },
+      { id: "b", title: "Beta", year: null },
+    ]);
+    render(<CatalogPage />);
+    chooseFrom("2000");
+    expect(listedTitles()).toEqual(["Alpha"]);
+
+    editYear("Alpha", "");
+
+    expect(screen.queryByRole("group", { name: "Year" })).not.toBeInTheDocument();
+    expect(listedTitles()).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("search plus a year range matching nothing shows the existing no-match status", () => {
+    render(<CatalogPage />);
+    chooseFrom("2018");
+
+    search("java");
+
+    expect(listedTitles()).toEqual([]);
+    expect(screen.getByText("No books match “java”.")).toHaveAttribute("role", "status");
+  });
+
+  it("a book added with a year outside the range appears in the options but not in the list", () => {
+    render(<CatalogPage />);
+    chooseFrom("2017");
+    chooseTo("2018");
+    openAddForm();
+    fill(NEW_BOOK);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(optionTexts(fromSelect())).toContain("2003");
+    expect(optionTexts(toSelect())).toContain("2003");
+    expect(listedTitles()).toEqual(["Effective Java", "Refactoring"]);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Books (7)" }),
+    ).toBeInTheDocument();
+  });
+});

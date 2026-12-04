@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { filterBooks, sortBooks } from "./catalog";
-import type { Book } from "./types";
+import {
+  NO_YEAR_RANGE,
+  filterBooks,
+  filterBooksByYear,
+  isYearRangeActive,
+  normalizeYearRange,
+  sortBooks,
+  yearOptions,
+} from "./catalog";
+import { SAMPLE_BOOKS } from "./sampleBooks";
+import type { Book, YearRange } from "./types";
 
 function book(id: string, title: string, author = "Author"): Book {
   return { id, title, author, isbn: "9780134685991", year: null, copies: 1 };
@@ -82,5 +91,166 @@ describe("filterBooks", () => {
 
   it("keeps the input order", () => {
     expect(titles("e")).toEqual(["Clean Code", "Refactoring", "Effective Java"]);
+  });
+});
+
+describe("story #37 year filter", () => {
+  const sorted = sortBooks(SAMPLE_BOOKS);
+
+  function range(
+    from: number | null,
+    to: number | null,
+    includeUnknown = false,
+  ): YearRange {
+    return { from, to, includeUnknown };
+  }
+
+  function titlesIn(r: YearRange): string[] {
+    return filterBooksByYear(sorted, r).map((b) => b.title);
+  }
+
+  function dated(id: string, year: number | null): Book {
+    return { ...book(id, `T${id}`), year };
+  }
+
+  describe("NO_YEAR_RANGE", () => {
+    it("has no ends set and excludes unknown years", () => {
+      expect(NO_YEAR_RANGE).toEqual({ from: null, to: null, includeUnknown: false });
+      expect(isYearRangeActive(NO_YEAR_RANGE)).toBe(false);
+    });
+  });
+
+  describe("yearOptions", () => {
+    it("AS1 returns 1994, 2008, 2017, 2018, 2019 for the sample books", () => {
+      const input = [...sorted];
+
+      expect(yearOptions(input)).toEqual([1994, 2008, 2017, 2018, 2019]);
+      expect(input).toEqual(sorted);
+    });
+
+    it("AS9 includes a new year in order", () => {
+      const books = sorted.map((b) =>
+        b.title === "Effective Java" ? { ...b, year: 2001 } : b,
+      );
+
+      expect(yearOptions(books)).toEqual([1994, 2001, 2008, 2018, 2019]);
+    });
+
+    it("collapses duplicate years", () => {
+      expect(
+        yearOptions([dated("1", 2000), dated("2", 1990), dated("3", 2000)]),
+      ).toEqual([1990, 2000]);
+    });
+
+    it("returns the single year when only one distinct year exists", () => {
+      expect(
+        yearOptions([dated("1", 2005), dated("2", null), dated("3", 2005)]),
+      ).toEqual([2005]);
+    });
+
+    it("is empty when every year is unknown", () => {
+      expect(yearOptions([dated("1", null), dated("2", null)])).toEqual([]);
+      expect(yearOptions([])).toEqual([]);
+    });
+  });
+
+  describe("isYearRangeActive", () => {
+    it("is true when either end or both are set", () => {
+      expect(isYearRangeActive(range(2008, null))).toBe(true);
+      expect(isYearRangeActive(range(null, 2008))).toBe(true);
+      expect(isYearRangeActive(range(2008, 2017))).toBe(true);
+    });
+
+    it("is false when no end is set, even with includeUnknown", () => {
+      expect(isYearRangeActive(range(null, null))).toBe(false);
+      expect(isYearRangeActive(range(null, null, true))).toBe(false);
+    });
+  });
+
+  describe("normalizeYearRange", () => {
+    const options = [1994, 2008, 2017, 2018, 2019];
+
+    it("returns the same reference when nothing needs clearing", () => {
+      const r = range(1994, 2018, true);
+
+      expect(normalizeYearRange(r, options)).toBe(r);
+      expect(normalizeYearRange(NO_YEAR_RANGE, options)).toBe(NO_YEAR_RANGE);
+      expect(normalizeYearRange(NO_YEAR_RANGE, [])).toBe(NO_YEAR_RANGE);
+    });
+
+    it("AS10 clears a missing end and keeps the other", () => {
+      expect(
+        normalizeYearRange(range(1994, 2018), [2008, 2017, 2018, 2019]),
+      ).toEqual(range(null, 2018));
+      expect(normalizeYearRange(range(2008, 2017, true), [2008, 2018])).toEqual(
+        range(2008, null, true),
+      );
+    });
+
+    it("clears both ends when both years are missing, without mutating the input", () => {
+      const r = range(1994, 2019, true);
+
+      const next = normalizeYearRange(r, [2008, 2017]);
+
+      expect(next).toEqual(range(null, null, true));
+      expect(next).not.toBe(r);
+      expect(r).toEqual(range(1994, 2019, true));
+    });
+
+    it("AS11 clears both ends for empty options and keeps includeUnknown", () => {
+      expect(normalizeYearRange(range(2008, 2017, true), [])).toEqual(
+        range(null, null, true),
+      );
+      expect(normalizeYearRange(range(2008, null), [])).toEqual(range(null, null));
+    });
+  });
+
+  describe("filterBooksByYear", () => {
+    it("AS2 from only keeps year ≥ from", () => {
+      expect(titlesIn(range(2008, null))).toEqual([
+        "Clean Code",
+        "Effective Java",
+        "Refactoring",
+        "The Pragmatic Programmer",
+      ]);
+    });
+
+    it("AS3 to only keeps year ≤ to", () => {
+      expect(titlesIn(range(null, 2008))).toEqual(["Clean Code", "Design Patterns"]);
+    });
+
+    it("AS4 both ends inclusive", () => {
+      expect(titlesIn(range(2008, 2017))).toEqual(["Clean Code", "Effective Java"]);
+    });
+
+    it("From = To keeps only that year", () => {
+      expect(titlesIn(range(2018, 2018))).toEqual(["Refactoring"]);
+    });
+
+    it("AS5 hides unknown years unless includeUnknown", () => {
+      expect(titlesIn(range(2008, 2017))).not.toContain("The Mythical Man-Month");
+      expect(titlesIn(range(2008, 2017, true))).toEqual([
+        "Clean Code",
+        "Effective Java",
+        "The Mythical Man-Month",
+      ]);
+    });
+
+    it("AS6 an inactive range keeps every book, ignoring includeUnknown", () => {
+      expect(filterBooksByYear(sorted, range(null, null))).toEqual(sorted);
+      expect(filterBooksByYear(sorted, range(null, null, true))).toEqual(sorted);
+    });
+
+    it("AS12 keeps input order, returns a new array and does not mutate input", () => {
+      const input = [dated("c", 2019), dated("a", 1994), dated("b", 2008)];
+      const copy = [...input];
+
+      const result = filterBooksByYear(input, range(1994, 2019));
+
+      expect(result.map((b) => b.id)).toEqual(["c", "a", "b"]);
+      expect(result).not.toBe(input);
+      expect(filterBooksByYear(input, NO_YEAR_RANGE)).not.toBe(input);
+      expect(input).toEqual(copy);
+    });
   });
 });
