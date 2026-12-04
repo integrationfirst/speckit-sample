@@ -37,7 +37,8 @@ export function SubjectFilter({ options, selected, onChange }: SubjectFilterProp
         {selected.length > 0 && <span> · {selected.length} selected</span>}
       </summary>
       <div className="mt-2 rounded-md border border-slate-300 bg-white p-3 shadow-lg sm:absolute sm:right-0 sm:z-10 sm:w-80 sm:max-w-[calc(100vw-2rem)]">
-        <fieldset>
+        {/* min-w-0: a fieldset defaults to min-content width, which long words would widen. */}
+        <fieldset className="min-w-0">
           <legend className="sr-only">Filter by subject</legend>
           <div className="max-h-64 space-y-1 overflow-y-auto">
             {options.map((option) => (
