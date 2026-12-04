@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { filterBooks, sortBooks } from "../../catalog/catalog";
+import {
+  filterBooks,
+  filterBySubjects,
+  keepAvailable,
+  sortBooks,
+  subjectOptions,
+} from "../../catalog/catalog";
 import type { BookFields, OpenLibraryDetails } from "../../catalog/types";
 import { useCatalog } from "../../catalog/useCatalog";
 import { BookDetailsDialog } from "./BookDetailsDialog";
@@ -9,6 +15,7 @@ import { BookList } from "./BookList";
 import type { BookButtonKind, BookItemActions } from "./BookListItem";
 import { buttonStyles } from "./buttonStyles";
 import { SearchField } from "./SearchField";
+import { SubjectFilter } from "./SubjectFilter";
 
 /** At most one dialog is open at a time (data-model.md "View state"). */
 type DialogState =
@@ -31,6 +38,8 @@ function buttonKey(kind: BookButtonKind, bookId: string): string {
 export function CatalogPage() {
   const { books, addBook, updateBook, removeBook } = useCatalog();
   const [query, setQuery] = useState("");
+  const [selectedSubjects, setSelectedSubjects] = useState<readonly string[]>([]);
+  const [subjectsSeenFor, setSubjectsSeenFor] = useState(books);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [announcement, setAnnouncement] = useState("");
   const headingId = useId();
@@ -38,6 +47,18 @@ export function CatalogPage() {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const bookButtons = useRef(new Map<string, HTMLButtonElement>());
   const pendingFocus = useRef<FocusTarget | null>(null);
+
+  const options = subjectOptions(books);
+  // When the catalog changes, drop selected subjects that no longer exist, in
+  // this same render (story #36 research R-06: "adjust state while rendering").
+  let selected = selectedSubjects;
+  if (subjectsSeenFor !== books) {
+    setSubjectsSeenFor(books);
+    selected = keepAvailable(selectedSubjects, options);
+    if (selected !== selectedSubjects) {
+      setSelectedSubjects(selected);
+    }
+  }
 
   useEffect(() => {
     if (dialog !== null) {
@@ -106,7 +127,21 @@ export function CatalogPage() {
         Book catalog
       </h1>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <SearchField value={query} onChange={setQuery} />
+        <div className="flex-1">
+          <SearchField value={query} onChange={setQuery} />
+          {options.length === 0 && (
+            <p className="mt-1 text-sm text-slate-600">
+              Subjects come from looking a book up on Open Library.
+            </p>
+          )}
+        </div>
+        {options.length > 0 && (
+          <SubjectFilter
+            options={options}
+            selected={selected}
+            onChange={setSelectedSubjects}
+          />
+        )}
         <button
           ref={addButtonRef}
           type="button"
@@ -128,9 +163,10 @@ export function CatalogPage() {
           Books ({books.length})
         </h2>
         <BookList
-          books={filterBooks(sortBooks(books), query)}
+          books={filterBySubjects(filterBooks(sortBooks(books), query), selected)}
           totalCount={books.length}
           query={query}
+          subjectsSelected={selected.length > 0}
           actions={actions}
         />
       </section>

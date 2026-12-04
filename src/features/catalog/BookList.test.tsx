@@ -88,4 +88,34 @@ describe("BookList", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
+
+  it("story #36 says the selected subjects are part of the no-results message", () => {
+    render(
+      <BookList
+        books={[]}
+        totalCount={3}
+        query=" zzz "
+        subjectsSelected
+        actions={noopActions()}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No books match “zzz” in the selected subjects.",
+    );
+  });
+
+  it("story #36 keeps the plain no-results message when no subject is selected", () => {
+    render(
+      <BookList
+        books={[]}
+        totalCount={3}
+        query="zzz"
+        subjectsSelected={false}
+        actions={noopActions()}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(/^No books match “zzz”\.$/);
+  });
 });
