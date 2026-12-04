@@ -66,15 +66,15 @@ proposals; final names are recorded after implementation.
 
 | Scenario | Unit / component | E2E |
 |----------|------------------|-----|
-| AS1 options = subjects, A–Z, correct counts | `catalog.test.ts › subjectOptions › AS1 lists distinct subjects A–Z with book counts`; `SubjectFilter.test.tsx › AS1 renders one checkbox per option labelled "label (count)"` | `AS1 AS2 AS3 selecting and clearing subjects filters the list` |
-| AS2 two selected → books with either, sorted | `catalog.test.ts › filterBySubjects › AS2 keeps books with any selected subject in input order` | same as AS1 |
+| AS1 options = subjects, A–Z, correct counts | `catalog.test.ts › subjectOptions › AS1 lists distinct subjects A–Z with book counts`; `SubjectFilter.test.tsx › AS1 renders one checkbox per option labelled "label (count)"`; `CatalogPage.test.tsx › story #36 AS1 AS4 lists the stored subjects A–Z with merged variants and counts` | `AS1 AS2 AS3 selecting and clearing subjects filters the list` |
+| AS2 two selected → books with either, sorted | `catalog.test.ts › filterBySubjects › AS2 keeps books with any selected subject in input order`; `CatalogPage.test.tsx › story #36 AS2 selecting subjects shows books with any of them in title order` | same as AS1 |
 | AS3 clear → all books | `SubjectFilter.test.tsx › AS3 Clear subjects empties the selection`; `CatalogPage.test.tsx › story #36 AS3 clearing shows every book` | same as AS1 |
 | AS4 case/space variants → one option, count 2 | `catalog.test.ts › subjectOptions › AS4 merges case and surrounding-space variants` | `AS4 AS5 variant spellings show as one option` |
 | AS5 label = most-used spelling, tie → first A–Z | `catalog.test.ts › subjectOptions › AS5 labels with the most-used spelling`, `AS5 breaks a tie with the spelling first A–Z` | same as AS4 |
 | AS6 add looked-up book → new option immediately | `CatalogPage.test.tsx › story #36 AS6 adding a looked-up book adds its subjects` (fetch injected `full-details.json`) | `AS6 adding a looked-up book shows its subjects without a reload` (`mockOpenLibrary`) |
 | AS7 delete/edit/refresh removes option + selection | `catalog.test.ts › keepAvailable › AS7 drops keys without an option`; `CatalogPage.test.tsx › story #36 AS7 deleting the only book with a selected subject removes it from the selection`, `AS7 refreshing a book so it loses a selected subject prunes the selection` | `AS7 deleting the last book with a selected subject removes the option` |
 | AS8 no subjects → hidden + hint | `CatalogPage.test.tsx › story #36 AS8 sample books show the hint and no Subject filter` | `AS8 sample-only catalog shows the hint and passes axe` |
-| AS9 search + subject combined | `catalog.test.ts › AS9 search and subjects must both match`; `CatalogPage.test.tsx › story #36 AS9 …` | `AS9 search text and a subject combine` |
+| AS9 search + subject combined | `catalog.test.ts › AS9 search and subjects must both match`; `CatalogPage.test.tsx › story #36 AS9 search text and a subject combine` | `AS9 search text and a subject combine` |
 | AS10 keyboard only, labels, focus, axe | `SubjectFilter.test.tsx › AS10 Clear subjects moves focus to the summary` | `AS10 the filter works with the keyboard alone` + axe with panel open and two options checked |
 | AS11 320 px usable | — | `AS11 no horizontal scroll at 320 px with the filter open` (`expectNoHorizontalScroll`) |
 
@@ -87,7 +87,18 @@ Edge cases:
 - search + selection match nothing → `CatalogPage.test.tsx › story #36 edge case no match shows "No books match “…” in the selected subjects."`;
 - long names / many subjects at 320 px → covered by AS11 e2e seed (long subject names, ≥ 15 options).
 
-Existing tests that change: none expected. The hint adds text to the sample-only page and the
+Further tests added during implementation: `catalog.test.ts › subjectKey` (3 tests),
+`› subjectOptions › trims labels`, `› filterBySubjects › matches case- and space-insensitively`,
+`› keepAvailable › returns the same array when nothing is dropped`; `SubjectFilter.test.tsx` summary
+open/close, group name, check/uncheck, selected count and Clear-subjects visibility tests;
+`BookList.test.tsx › story #36` no-results wording (with / without selected subjects);
+`CatalogPage.test.tsx › story #36 FR-009 filtering never changes the stored catalog`. The edit form
+does not expose subjects, so AS7's "edit" path is the refresh test.
+
+Final names were recorded after implementation (T016). Existing tests that changed: none; the full
+e2e suite passed unchanged with the new tabbable summary (T015).
+
+Existing tests that change (planning note): none expected. The hint adds text to the sample-only page and the
 filter adds one tabbable element before **Add book** only when subjects exist; `catalog-search`,
 `catalog-browse` and `CatalogPage.test.tsx` use sample books (no subjects) and do not tab through the
 toolbar. Any e2e that seeds subject-bearing books and tabs from the search field to **Add book**
