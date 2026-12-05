@@ -646,3 +646,222 @@ describe("story #19", () => {
     expect(within(reopened).getByRole("status")).toHaveTextContent(/^$/);
   });
 });
+
+describe("story #36", () => {
+  const HINT = "Subjects come from looking a book up on Open Library.";
+
+  function seeded(
+    id: string,
+    title: string,
+    isbn: string,
+    subjects?: string[],
+  ): Record<string, unknown> {
+    const base = { id, title, author: `Author of ${title}`, isbn, year: null, copies: 1 };
+    return subjects === undefined ? base : { ...base, openLibrary: { subjects } };
+  }
+
+  const ALPHA = seeded("a", "Alpha Code", "9780134685991", ["Programming", "Software engineering"]);
+  const BETA = seeded("b", "Beta History", "9780201633610", ["History"]);
+  const GAMMA = seeded("g", "Gamma Art", "9780201485677", ["Art", "software engineering "]);
+  const DELTA = seeded("d", "Delta Plain", "9780201835953");
+
+  function seed(...books: Record<string, unknown>[]) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, books }));
+  }
+
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  function summary(): HTMLElement | null {
+    return document.querySelector("summary");
+  }
+
+  function subjectNames(): string[] {
+    return screen
+      .queryAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent ?? "");
+  }
+
+  function toggleSubject(name: string) {
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+  }
+
+  function search(text: string) {
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: text } });
+  }
+
+  it("AS1 AS4 lists the stored subjects A–Z with merged variants and counts", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    render(<CatalogPage />);
+
+    expect(summary()).toHaveTextContent(/^Subject$/);
+    expect(subjectNames()).toEqual([
+      "Art (1)",
+      "History (1)",
+      "Programming (1)",
+      "Software engineering (2)",
+    ]);
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("AS2 selecting subjects shows books with any of them in title order", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    render(<CatalogPage />);
+
+    toggleSubject("History (1)");
+    toggleSubject("Software engineering (2)");
+
+    expect(listedTitles()).toEqual(["Alpha Code", "Beta History", "Gamma Art"]);
+    expect(summary()).toHaveTextContent("Subject · 2 selected");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Books (4)");
+  });
+
+  it("AS3 clearing shows every book", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    render(<CatalogPage />);
+    toggleSubject("Art (1)");
+    toggleSubject("History (1)");
+    expect(listedTitles()).toEqual(["Beta History", "Gamma Art"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear subjects" }));
+
+    expect(listedTitles()).toEqual(["Alpha Code", "Beta History", "Delta Plain", "Gamma Art"]);
+    expect(screen.getAllByRole("checkbox").every((box) => !(box as HTMLInputElement).checked)).toBe(
+      true,
+    );
+    expect(summary()).toHaveFocus();
+  });
+
+  it("AS6 adding a looked-up book adds its subjects", async () => {
+    seed(BETA);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(fullDetails));
+    render(<CatalogPage />);
+    expect(subjectNames()).toEqual(["History (1)"]);
+
+    openAddForm();
+    fill({ ISBN: "9780132350884" });
+    fireEvent.click(screen.getByRole("button", { name: "Look up on Open Library" }));
+    expect(
+      await screen.findByText("Details filled in from Open Library"),
+    ).toBeInTheDocument();
+    fill({ Copies: "1" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(subjectNames()).toEqual([
+      "Agile software development (1)",
+      "Computer software (1)",
+      "History (1)",
+      "Quality control (1)",
+      "Reliability (1)",
+      "Software engineering (1)",
+    ]);
+  });
+
+  it("AS7 deleting the only book with a selected subject removes it from the selection", () => {
+    seed(ALPHA, BETA, GAMMA);
+    render(<CatalogPage />);
+    toggleSubject("Art (1)");
+    toggleSubject("History (1)");
+
+    const dialog = openRemoveConfirmation("Gamma Art");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    expect(subjectNames()).toEqual([
+      "History (1)",
+      "Programming (1)",
+      "Software engineering (1)",
+    ]);
+    expect(summary()).toHaveTextContent("Subject · 1 selected");
+    expect(screen.getByRole("checkbox", { name: "History (1)" })).toBeChecked();
+    expect(listedTitles()).toEqual(["Beta History"]);
+  });
+
+  // The edit form does not expose subjects; a subject can only leave a book
+  // through a refresh (lookup on the edit form), covered here.
+  it("AS7 refreshing a book so it loses a selected subject prunes the selection", async () => {
+    seed(
+      seeded("cc", "Clean Code", "978-0-13-235088-4", ["Legacy subject"]),
+      BETA,
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(cleanCode));
+    render(<CatalogPage />);
+    toggleSubject("Legacy subject (1)");
+    expect(listedTitles()).toEqual(["Clean Code"]);
+
+    openEditForm("Clean Code");
+    fireEvent.click(screen.getByRole("button", { name: "Look up on Open Library" }));
+    expect(
+      await screen.findByText("Details filled in from Open Library"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(subjectNames()).toEqual(["History (1)"]);
+    expect(summary()).toHaveTextContent(/^Subject$/);
+    expect(listedTitles()).toEqual(["Beta History", "Clean Code"]);
+  });
+
+  it("AS8 sample books show the hint and no Subject filter", () => {
+    render(<CatalogPage />);
+
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(summary()).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+    expect(listedTitles()).toEqual(SORTED_SAMPLE_TITLES);
+  });
+
+  it("AS9 search text and a subject combine", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    render(<CatalogPage />);
+
+    toggleSubject("Software engineering (2)");
+    search("a");
+    expect(listedTitles()).toEqual(["Alpha Code", "Gamma Art"]);
+    search("gamma");
+
+    expect(listedTitles()).toEqual(["Gamma Art"]);
+  });
+
+  it("edge case removing the last book with subjects hides the filter and shows the hint", () => {
+    seed(BETA, DELTA);
+    render(<CatalogPage />);
+    toggleSubject("History (1)");
+    expect(listedTitles()).toEqual(["Beta History"]);
+
+    const dialog = openRemoveConfirmation("Beta History");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    expect(summary()).toBeNull();
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(listedTitles()).toEqual(["Delta Plain"]);
+  });
+
+  it("edge case no match shows “No books match “…” in the selected subjects.”", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    render(<CatalogPage />);
+
+    toggleSubject("History (1)");
+    search("alpha");
+
+    expect(listedTitles()).toEqual([]);
+    expect(
+      screen.getByText("No books match “alpha” in the selected subjects."),
+    ).toBeInTheDocument();
+  });
+
+  it("FR-009 filtering never changes the stored catalog", () => {
+    seed(ALPHA, BETA, GAMMA, DELTA);
+    const before = localStorage.getItem(STORAGE_KEY);
+    render(<CatalogPage />);
+
+    toggleSubject("Art (1)");
+    search("gamma");
+    fireEvent.click(screen.getByRole("button", { name: "Clear subjects" }));
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(before);
+  });
+});
