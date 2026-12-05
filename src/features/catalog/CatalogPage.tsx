@@ -1,12 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  NO_YEAR_RANGE,
   filterBooks,
+  filterBooksByYear,
   filterBySubjects,
   keepAvailable,
+  normalizeYearRange,
   sortBooks,
   subjectOptions,
+  yearOptions,
 } from "../../catalog/catalog";
-import type { BookFields, OpenLibraryDetails } from "../../catalog/types";
+import type { BookFields, OpenLibraryDetails, YearRange } from "../../catalog/types";
 import { useCatalog } from "../../catalog/useCatalog";
 import { BookDetailsDialog } from "./BookDetailsDialog";
 import { BookFormDialog } from "./BookFormDialog";
@@ -16,6 +20,7 @@ import type { BookButtonKind, BookItemActions } from "./BookListItem";
 import { buttonStyles } from "./buttonStyles";
 import { SearchField } from "./SearchField";
 import { SubjectFilter } from "./SubjectFilter";
+import { YearFilter } from "./YearFilter";
 
 /** At most one dialog is open at a time (data-model.md "View state"). */
 type DialogState =
@@ -40,6 +45,7 @@ export function CatalogPage() {
   const [query, setQuery] = useState("");
   const [selectedSubjects, setSelectedSubjects] = useState<readonly string[]>([]);
   const [subjectsSeenFor, setSubjectsSeenFor] = useState(books);
+  const [yearRange, setYearRange] = useState<YearRange>(NO_YEAR_RANGE);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [announcement, setAnnouncement] = useState("");
   const headingId = useId();
@@ -48,13 +54,13 @@ export function CatalogPage() {
   const bookButtons = useRef(new Map<string, HTMLButtonElement>());
   const pendingFocus = useRef<FocusTarget | null>(null);
 
-  const options = subjectOptions(books);
+  const subjectOpts = subjectOptions(books);
   // When the catalog changes, drop selected subjects that no longer exist, in
   // this same render (story #36 research R-06: "adjust state while rendering").
   let selected = selectedSubjects;
   if (subjectsSeenFor !== books) {
     setSubjectsSeenFor(books);
-    selected = keepAvailable(selectedSubjects, options);
+    selected = keepAvailable(selectedSubjects, subjectOpts);
     if (selected !== selectedSubjects) {
       setSelectedSubjects(selected);
     }
@@ -121,6 +127,17 @@ export function CatalogPage() {
   const removingBook = dialog?.kind === "remove" ? dialogBook : undefined;
   const detailsBook = dialog?.kind === "details" ? dialogBook : undefined;
 
+  // Clear any selected year that no longer exists, in this same render (research R-04).
+  const yearOpts = yearOptions(books);
+  const effectiveRange = normalizeYearRange(yearRange, yearOpts);
+  if (effectiveRange !== yearRange) {
+    setYearRange(effectiveRange);
+  }
+  const shownBooks = filterBooksByYear(
+    filterBySubjects(filterBooks(sortBooks(books), query), selected),
+    effectiveRange,
+  );
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <h1 className="text-3xl font-bold break-words sm:text-4xl">
@@ -129,15 +146,15 @@ export function CatalogPage() {
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex-1">
           <SearchField value={query} onChange={setQuery} />
-          {options.length === 0 && (
+          {subjectOpts.length === 0 && (
             <p className="mt-1 text-sm text-slate-600">
               Subjects come from looking a book up on Open Library.
             </p>
           )}
         </div>
-        {options.length > 0 && (
+        {subjectOpts.length > 0 && (
           <SubjectFilter
-            options={options}
+            options={subjectOpts}
             selected={selected}
             onChange={setSelectedSubjects}
           />
@@ -153,6 +170,9 @@ export function CatalogPage() {
           Add book
         </button>
       </div>
+      {yearOpts.length > 0 && (
+        <YearFilter options={yearOpts} value={effectiveRange} onChange={setYearRange} />
+      )}
       <section aria-labelledby={headingId} className="mt-8">
         <h2
           id={headingId}
@@ -163,7 +183,7 @@ export function CatalogPage() {
           Books ({books.length})
         </h2>
         <BookList
-          books={filterBySubjects(filterBooks(sortBooks(books), query), selected)}
+          books={shownBooks}
           totalCount={books.length}
           query={query}
           subjectsSelected={selected.length > 0}
