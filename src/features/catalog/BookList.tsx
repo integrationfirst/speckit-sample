@@ -9,11 +9,22 @@ interface BookListProps {
   totalCount: number;
   /** Current search text. */
   query: string;
+  /** True while the Subject filter has a selection (story #36 research R-08). */
+  subjectsSelected?: boolean;
   actions: BookItemActions;
 }
 
-export function BookList({ books, totalCount, query, actions }: BookListProps) {
+export function BookList({
+  books,
+  totalCount,
+  query,
+  subjectsSelected = false,
+  actions,
+}: BookListProps) {
   const noResults = totalCount > 0 && books.length === 0;
+  const noResultsText = subjectsSelected
+    ? `No books match “${query.trim()}” in the selected subjects.`
+    : `No books match “${query.trim()}”.`;
 
   return (
     <>
@@ -22,7 +33,7 @@ export function BookList({ books, totalCount, query, actions }: BookListProps) {
         role="status"
         className={noResults ? "mt-4 break-words text-slate-600" : "sr-only"}
       >
-        {noResults ? `No books match “${query.trim()}”.` : ""}
+        {noResults ? noResultsText : ""}
       </p>
       {totalCount === 0 && (
         <p className="mt-4 text-slate-600">The catalog has no books yet.</p>

@@ -3,8 +3,11 @@ import {
   NO_YEAR_RANGE,
   filterBooks,
   filterBooksByYear,
+  filterBySubjects,
+  keepAvailable,
   normalizeYearRange,
   sortBooks,
+  subjectOptions,
   yearOptions,
 } from "../../catalog/catalog";
 import type { BookFields, OpenLibraryDetails, YearRange } from "../../catalog/types";
@@ -16,6 +19,7 @@ import { BookList } from "./BookList";
 import type { BookButtonKind, BookItemActions } from "./BookListItem";
 import { buttonStyles } from "./buttonStyles";
 import { SearchField } from "./SearchField";
+import { SubjectFilter } from "./SubjectFilter";
 import { YearFilter } from "./YearFilter";
 
 /** At most one dialog is open at a time (data-model.md "View state"). */
@@ -39,6 +43,8 @@ function buttonKey(kind: BookButtonKind, bookId: string): string {
 export function CatalogPage() {
   const { books, addBook, updateBook, removeBook } = useCatalog();
   const [query, setQuery] = useState("");
+  const [selectedSubjects, setSelectedSubjects] = useState<readonly string[]>([]);
+  const [subjectsSeenFor, setSubjectsSeenFor] = useState(books);
   const [yearRange, setYearRange] = useState<YearRange>(NO_YEAR_RANGE);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -47,6 +53,18 @@ export function CatalogPage() {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const bookButtons = useRef(new Map<string, HTMLButtonElement>());
   const pendingFocus = useRef<FocusTarget | null>(null);
+
+  const subjectOpts = subjectOptions(books);
+  // When the catalog changes, drop selected subjects that no longer exist, in
+  // this same render (story #36 research R-06: "adjust state while rendering").
+  let selected = selectedSubjects;
+  if (subjectsSeenFor !== books) {
+    setSubjectsSeenFor(books);
+    selected = keepAvailable(selectedSubjects, subjectOpts);
+    if (selected !== selectedSubjects) {
+      setSelectedSubjects(selected);
+    }
+  }
 
   useEffect(() => {
     if (dialog !== null) {
@@ -110,13 +128,13 @@ export function CatalogPage() {
   const detailsBook = dialog?.kind === "details" ? dialogBook : undefined;
 
   // Clear any selected year that no longer exists, in this same render (research R-04).
-  const options = yearOptions(books);
-  const effectiveRange = normalizeYearRange(yearRange, options);
+  const yearOpts = yearOptions(books);
+  const effectiveRange = normalizeYearRange(yearRange, yearOpts);
   if (effectiveRange !== yearRange) {
     setYearRange(effectiveRange);
   }
   const shownBooks = filterBooksByYear(
-    filterBooks(sortBooks(books), query),
+    filterBySubjects(filterBooks(sortBooks(books), query), selected),
     effectiveRange,
   );
 
@@ -126,7 +144,21 @@ export function CatalogPage() {
         Book catalog
       </h1>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <SearchField value={query} onChange={setQuery} />
+        <div className="flex-1">
+          <SearchField value={query} onChange={setQuery} />
+          {subjectOpts.length === 0 && (
+            <p className="mt-1 text-sm text-slate-600">
+              Subjects come from looking a book up on Open Library.
+            </p>
+          )}
+        </div>
+        {subjectOpts.length > 0 && (
+          <SubjectFilter
+            options={subjectOpts}
+            selected={selected}
+            onChange={setSelectedSubjects}
+          />
+        )}
         <button
           ref={addButtonRef}
           type="button"
@@ -138,8 +170,8 @@ export function CatalogPage() {
           Add book
         </button>
       </div>
-      {options.length > 0 && (
-        <YearFilter options={options} value={effectiveRange} onChange={setYearRange} />
+      {yearOpts.length > 0 && (
+        <YearFilter options={yearOpts} value={effectiveRange} onChange={setYearRange} />
       )}
       <section aria-labelledby={headingId} className="mt-8">
         <h2
@@ -154,6 +186,7 @@ export function CatalogPage() {
           books={shownBooks}
           totalCount={books.length}
           query={query}
+          subjectsSelected={selected.length > 0}
           actions={actions}
         />
       </section>
